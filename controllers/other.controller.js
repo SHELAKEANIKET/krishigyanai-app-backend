@@ -1,0 +1,466 @@
+import multer from "multer";
+import path from "path";
+import fs from "fs";
+import FormData from "form-data";
+import axios from "axios";
+
+const fertilizerCalculator = async (req, res) => {
+  try {
+    // Ensure req.body exists
+    const body = req.body || {};
+
+    console.log("Received request body:", body); // Log incoming payload
+
+    // Destructure inputs from body
+    const {
+      state,
+      crop,
+      crop_stage,
+      area,
+      area_unit,
+      soil_N,
+      soil_P,
+      soil_K,
+      soil_unit,
+    } = body;
+
+    // Validate required fields
+    if (
+      !state ||
+      !crop ||
+      !crop_stage ||
+      area === undefined ||
+      !area_unit ||
+      soil_N === undefined ||
+      soil_P === undefined ||
+      soil_K === undefined ||
+      !soil_unit
+    ) {
+      return res.status(400).json({
+        status: "error",
+        message: "All input fields are required",
+      });
+    }
+
+    // Prepare payload for external API
+    const payload = {
+      state,
+      crop,
+      crop_stage,
+      area,
+      area_unit,
+      soil_N,
+      soil_P,
+      soil_K,
+      soil_unit,
+    };
+
+    console.log("Sending payload to external API:", payload);
+
+    // Call external fertilizer calculator API
+    const response = await axios.post(
+      "http://34.173.139.249:8000/api/fertilizer-calculator",
+      payload
+    );
+
+    if (!response.data) {
+      return res.status(500).json({
+        status: "error",
+        message: "No data received from fertilizer calculator API",
+      });
+    }
+
+    console.log("Received response from external API:", response.data);
+
+    // Return successful response
+    return res.json({
+      status: "success",
+      data: response.data,
+    });
+  } catch (err) {
+    console.error("❌ Error in fertilizer calculator:", err.message || err);
+    return res.status(500).json({
+      status: "error",
+      message: "Failed to calculate fertilizer recommendations",
+    });
+  }
+};
+
+// detect fruits
+const detectFruits = async (req, res) => {
+  try {
+    const storage = multer.diskStorage({
+      destination: (req, file, cb) => cb(null, "uploads/"),
+      filename: (req, file, cb) =>
+        cb(null, Date.now() + path.extname(file.originalname)),
+    });
+
+    const upload = multer({ storage }).array("images");
+
+    upload(req, res, async (err) => {
+      if (err)
+        return res.status(400).json({ status: "error", message: err.message });
+
+      if (!req.files || req.files.length === 0) {
+        return res
+          .status(400)
+          .json({ status: "error", message: "No images uploaded" });
+      }
+
+      // ----- FIX: use form-data package -----
+      const form = new FormData();
+      req.files.forEach((file) => {
+        form.append(
+          "images",
+          fs.createReadStream(file.path),
+          file.originalname
+        );
+      });
+
+      const response = await axios.post("http://127.0.0.1:8000/detect", form, {
+        headers: form.getHeaders(),
+        maxBodyLength: Infinity,
+      });
+
+      req.files.forEach((file) => fs.unlinkSync(file.path));
+
+      res.json({
+        status: "success",
+        message: response.data.message,
+        summary: response.data.summary || [],
+        total_counts: response.data.total_counts || {},
+        zip_download_url: response.data.zip_download_url || null,
+      });
+    });
+  } catch (err) {
+    console.error("Error:", err);
+    res
+      .status(500)
+      .json({ status: "error", message: "Failed to detect fruits" });
+  }
+};
+// get image type
+const getImageType = async (req, res) => {
+  const storage = multer.memoryStorage();
+  const upload = multer({ storage }).single("image"); // ✅ field name is now 'image'
+
+  upload(req, res, async function (err) {
+    if (err) {
+      return res.status(400).json({ status: "error", message: err.message });
+    }
+
+    if (!req.file) {
+      return res
+        .status(400)
+        .json({ status: "error", message: "No image uploaded" });
+    }
+
+    try {
+      const form = new FormData();
+      form.append("file", req.file.buffer, req.file.originalname); // external API expects 'file'
+
+      const response = await axios.post(
+        "http://34.173.139.249:5001/get_image_type",
+        form,
+        {
+          headers: form.getHeaders(),
+          maxBodyLength: Infinity,
+        }
+      );
+
+      return res.json({
+        status: "success",
+        image_type: response.data.Image_Type || null,
+      });
+    } catch (apiErr) {
+      console.error("❌ External API error:", apiErr.message || apiErr);
+      return res.status(500).json({
+        status: "error",
+        message: "Failed to get image type from external API",
+      });
+    }
+  });
+};
+
+// predict dieseases
+const predictdis = async (req, res) => {
+  const storage = multer.memoryStorage();
+  const upload = multer({ storage }).single("image"); // ✅ field name is 'image'
+
+  upload(req, res, async function (err) {
+    if (err) {
+      return res.status(400).json({ status: "error", message: err.message });
+    }
+
+    if (!req.file) {
+      return res
+        .status(400)
+        .json({ status: "error", message: "No image uploaded" });
+    }
+
+    try {
+      const form = new FormData();
+      form.append("file", req.file.buffer, req.file.originalname); // external API expects 'file'
+
+      const response = await axios.post(
+        "http://34.173.139.249:5001/predict_dis",
+        form,
+        {
+          headers: form.getHeaders(),
+          maxBodyLength: Infinity,
+        }
+      );
+
+      // ✅ Return full response data
+      return res.json({
+        status: "success",
+        data: response.data,
+      });
+    } catch (apiErr) {
+      console.error("❌ External API error:", apiErr.message || apiErr);
+      return res.status(500).json({
+        status: "error",
+        message: "Failed to get response from external API",
+      });
+    }
+  });
+};
+
+// get leaf list
+const getLeafList = async (req, res) => {
+  try {
+    // Call external API directly
+    const response = await axios.get(
+      "http://34.173.139.249:5001/get_leaf_list"
+    );
+
+    return res.json({
+      status: "success",
+      leaf_list: response.data || [],
+    });
+  } catch (err) {
+    console.error("❌ External API error:", err.message || err);
+    return res.status(500).json({
+      status: "error",
+      message: "Failed to get leaf list from external API",
+    });
+  }
+};
+
+// get fruit list
+const getFruitList = async (req, res) => {
+  try {
+    // Call external API directly
+    const response = await axios.get(
+      "http://34.173.139.249:5001/get_fruit_list"
+    );
+
+    return res.json({
+      status: "success",
+      fruit_list: response.data || [],
+    });
+  } catch (err) {
+    console.error("❌ External API error:", err.message || err);
+    return res.status(500).json({
+      status: "error",
+      message: "Failed to get fruit list from external API",
+    });
+  }
+};
+
+// get news list
+const getNewsList = async (req, res) => {
+  try {
+    const { page = 1 } = req.body; // default to page 1 if not provided
+
+    // POST request to external API
+    const response = await axios.post(
+      "http://34.173.139.249:5050/api/get-news",
+      { page }
+    );
+
+    return res.json({
+      status: "success",
+      message: response.data.message || "News fetched successfully",
+      news_data: response.data.news_data || [],
+    });
+  } catch (err) {
+    console.error("❌ External API error:", err.message || err);
+    return res.status(500).json({
+      status: "error",
+      message: "Failed to fetch news from external API",
+    });
+  }
+};
+
+// predict leaf
+const predictLeaf = async (req, res) => {
+  const upload = multer({ storage: multer.memoryStorage() });
+
+  // handle single file upload
+  upload.single("file")(req, res, async (err) => {
+    if (err) {
+      console.error("❌ Multer error:", err);
+      return res.status(500).json({
+        status: "error",
+        message: "File upload failed",
+      });
+    }
+
+    try {
+      const { leaf_type } = req.body;
+      const file = req.file;
+
+      console.log("Received leaf_type:", leaf_type);
+      console.log("Received file info:", {
+        originalname: file?.originalname,
+        mimetype: file?.mimetype,
+        size: file?.size,
+      });
+
+      if (!leaf_type || !file) {
+        return res.status(400).json({
+          status: "error",
+          message: "leaf_type and file are required",
+        });
+      }
+
+      // Prepare form data for external API
+      const formData = new FormData();
+      formData.append("leaf_type", leaf_type);
+      formData.append("file", file.buffer, {
+        filename: file.originalname,
+        contentType: file.mimetype,
+      });
+
+      // Send request to external prediction API using Axios
+      const response = await axios.post(
+        "http://34.173.139.249:5001/predict",
+        formData,
+        {
+          headers: formData.getHeaders(),
+        }
+      );
+
+      // console.log("Prediction API response:", response.data);
+
+      res.json({
+        status: "success",
+        prediction: response.data,
+      });
+    } catch (err) {
+      console.error("❌ Error predicting leaf:", err.message || err);
+      res.status(500).json({
+        status: "error",
+        message: "Internal server error",
+      });
+    }
+  });
+};
+
+// predict fruit
+const predictFruit = async (req, res) => {
+  const upload = multer({ storage: multer.memoryStorage() });
+
+  // handle single file upload
+  upload.single("file")(req, res, async (err) => {
+    if (err) {
+      console.error("❌ Multer error:", err);
+      return res.status(500).json({
+        status: "error",
+        message: "File upload failed",
+      });
+    }
+
+    try {
+      const { fruit_type } = req.body; // ✅ use fruit_type now
+      const file = req.file;
+
+      console.log("Received fruit_type:", fruit_type);
+      console.log("Received file info:", {
+        originalname: file?.originalname,
+        mimetype: file?.mimetype,
+        size: file?.size,
+      });
+
+      if (!fruit_type || !file) {
+        return res.status(400).json({
+          status: "error",
+          message: "fruit_type and file are required",
+        });
+      }
+
+      // Prepare form data for external API
+      const formData = new FormData();
+      formData.append("fruit_type", fruit_type);
+      formData.append("file", file.buffer, {
+        filename: file.originalname,
+        contentType: file.mimetype,
+      });
+
+      // Send request to external prediction API using Axios
+      const response = await axios.post(
+        "http://34.173.139.249:5001/predict_fruit_des",
+        formData,
+        {
+          headers: formData.getHeaders(),
+        }
+      );
+
+      console.log("✅ Prediction API response:", response.data);
+
+      res.json({
+        status: "success",
+        prediction: response.data,
+      });
+    } catch (err) {
+      console.error("❌ Error predicting fruit:", err.message || err);
+      res.status(500).json({
+        status: "error",
+        message: "Internal server error",
+      });
+    }
+  });
+};
+
+// get units
+const getUnits = async (req, res) => {
+  try {
+    // Call external API to get units
+    const response = await axios.get(
+      "http://34.173.139.249:8000/api/get-units"
+    );
+
+    if (!response.data) {
+      return res.status(500).json({
+        status: "error",
+        message: "No data received from units API",
+      });
+    }
+
+    return res.json({
+      status: "success",
+      area_units: response.data.area_units || [],
+      soil_nutrient_units: response.data.soil_nutrient_units || [],
+    });
+  } catch (err) {
+    console.error("❌ Error fetching units:", err.message || err);
+    return res.status(500).json({
+      status: "error",
+      message: "Failed to fetch units",
+    });
+  }
+};
+
+export {
+  fertilizerCalculator,
+  detectFruits,
+  getImageType,
+  predictdis,
+  getLeafList,
+  getFruitList,
+  getNewsList,
+  predictLeaf,
+  predictFruit,
+  getUnits,
+};
