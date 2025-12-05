@@ -117,10 +117,14 @@ const detectFruits = async (req, res) => {
         );
       });
 
-      const response = await axios.post("http://127.0.0.1:8000/detect", form, {
-        headers: form.getHeaders(),
-        maxBodyLength: Infinity,
-      });
+      const response = await axios.post(
+        "https://aniketshelake-fruit-counting.hf.space/detect",
+        form,
+        {
+          headers: form.getHeaders(),
+          maxBodyLength: Infinity,
+        }
+      );
 
       req.files.forEach((file) => fs.unlinkSync(file.path));
 
@@ -139,6 +143,7 @@ const detectFruits = async (req, res) => {
       .json({ status: "error", message: "Failed to detect fruits" });
   }
 };
+
 // get image type
 const getImageType = async (req, res) => {
   const storage = multer.memoryStorage();
@@ -452,6 +457,58 @@ const getUnits = async (req, res) => {
   }
 };
 
+//Agri News
+const getAgricultureNews = async (req, res) => {
+  const API_KEY = process.env.AGRI_NEWS_API_KEY;
+  const query = encodeURIComponent(
+    "agri OR agriculture OR farming OR farmer OR crop OR agritech OR agricultural OR fertilizers"
+  );
+  try {
+    const url = `https://newsdata.io/api/1/news?apikey=${API_KEY}&country=in&language=hi&q=${query}`;
+    const response = await axios.get(url);
+    res.json({
+      status: "success",
+      count: response.data.results.length,
+      shops: response.data.results,
+    });
+    // console.log(response.data.results);
+  } catch (error) {
+    res.status(500).json({ status: "error", error: error.message });
+  }
+};
+
+//Near-By-Shops
+const getNearbyAgriShops = async (req, res) => {
+  try {
+    const { latitude, longitude, radius } = req.query;
+    const API_KEY = process.env.GOOGLE_API_KEY;
+    const searchRadius = radius ? radius : 5000; // default = 5km
+    const keywords = [
+      "fertilizer",
+      "seed",
+      "pesticide",
+      "agro",
+      "agriculture",
+      "krishi kendra",
+      "krushi kendra",
+      "farm supply",
+      "tractor",
+    ].join(" ");
+    // Search agriculture related stores
+    const url = `https://maps.googleapis.com/maps/api/place/nearbysearch/json?location=${latitude},${longitude}&radius=${searchRadius}&keyword=${encodeURIComponent(
+      keywords
+    )}&key=${API_KEY}`;
+    const response = await axios.get(url.replace(/\s+/g, ""));
+    res.json({
+      status: "success",
+      count: response.data.results.length,
+      shops: response.data.results,
+    });
+  } catch (error) {
+    res.status(500).json({ status: "error", error: error.message });
+  }
+};
+
 export {
   fertilizerCalculator,
   detectFruits,
@@ -463,4 +520,6 @@ export {
   predictLeaf,
   predictFruit,
   getUnits,
+  getAgricultureNews,
+  getNearbyAgriShops,
 };

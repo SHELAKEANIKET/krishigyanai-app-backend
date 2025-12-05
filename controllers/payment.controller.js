@@ -1,125 +1,172 @@
 import { Payment } from "../models/payment.model.js";
+import { v4 as uuidv4 } from "uuid";
+import axios from "axios";
 
-// create/initialize the payment
+// ENV variables
+const CLIENT_ID = process.env.PHONEPE_CLIENT_ID;
+const CLIENT_VERSION = process.env.PHONEPE_CLIENT_VERSION;
+const CLIENT_SECRET = process.env.PHONEPE_CLIENT_SECRET;
+const MERCHANT_ID = process.env.PHONEPE_MERCHANT_ID;
+
+const AUTH_URL = process.env.PHONEPE_AUTH_URL;
+const CREATE_ORDER_URL = process.env.PHONEPE_CREATE_ORDER_URL;
+const STATUS_URL = process.env.PHONEPE_STATUS_URL;
+
+if (!CLIENT_ID || !CLIENT_VERSION || !CLIENT_SECRET) {
+  console.error("Missing PhonePe Credentials");
+  process.exit(1);
+}
+
+let accessToken = null;
+let tokenExpiry = 0;
+
+// Get PhonePe access token
+const getAccessToken = async () => {
+  if (accessToken && Date.now() < tokenExpiry) return accessToken;
+
+  try {
+    const response = await axios.post(
+      AUTH_URL,
+      new URLSearchParams({
+        client_id: CLIENT_ID,
+        client_version: CLIENT_VERSION,
+        client_secret: CLIENT_SECRET,
+        grant_type: "client_credentials",
+      }),
+      {
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          accept: "application/json",
+        },
+      }
+    );
+
+    accessToken = response.data.access_token;
+    tokenExpiry = Date.now() + response.data.expires_in * 1000 - 60000;
+
+    console.log("Access Token fetched:", accessToken);
+
+    return accessToken;
+  } catch (err) {
+    console.error("Auth token error", err?.response?.data || err.message);
+  }
+};
+
+// PAYMENT INITIALIZATION
 const createPayment = async (req, res) => {
   try {
-    const { orderId, amount, customer } = req.body;
-    if (!orderId || !amount)
-      return res.status(400).json({ error: "orderId and amount required" });
+    const { phone, amount, userId } = req.body;
 
-    // Build the payload
-    const payload = {
-      merchantId: process.env.PHONEPE_MERCHANT_ID,
-      merchantTransactionId: orderId,
-      amount: amount * 100, // check unit expected by PhonePe
-      currency: "INR",
-      // redirect/callback URLs
-      callbackUrl: `${
-        process.env.HOST || "https://yourdomain.com"
-      }/api/payments/webhook`,
-      customer: customer || {},
+    if (!phone || !amount || !userId) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Invalid parameters" });
+    }
+
+    const transactionId = uuidv4();
+    const authToken = await getAccessToken();
+
+    const orderPayload = {
+      merchantOrderId: transactionId,
+      amount: Number(amount) * 100, // paise
+      expireAfter: 1200,
+      metaInfo: { userId, phone },
+      paymentFlow: { type: "PG_CHECKOUT" },
     };
 
-    const payloadBase64 = base64(payload);
-    const apiPath = "/v3/charge";
-    const xVerify = computeXVerify(
-      payloadBase64,
-      apiPath,
-      process.env.PHONEPE_SALT,
-      process.env.PHONEPE_SALT_INDEX || "1"
-    );
+    const orderResponse = await axios.post(CREATE_ORDER_URL, orderPayload, {
+      headers: {
+        accept: "application/json",
+        "Content-Type": "application/json",
+        Authorization: `O-Bearer ${authToken}`,
+      },
+    });
 
-    // PhonePe base URL (sandbox)
-    const url = `${process.env.PHONEPE_BASE_URL}${apiPath}`;
+    const { token } = orderResponse.data;
 
-    // Make request to PhonePe
-    const headers = {
-      "Content-Type": "application/json",
-      "X-VERIFY": xVerify,
-      "X-ORIGIN": "YOUR_APP",
-    };
-
-    const phonepeResp = await axios.post(url, payload, { headers });
-
-    // Save initial payment record
-    const p = await Payment.create({
-      orderId,
+    // SAVE PAYMENT RECORD IN DATABASE
+    const paymentRecord = await Payment.create({
+      orderId: transactionId,
+      userId,
+      phone,
       amount,
-      currency: "INR",
-      customer,
+      amountPaise: Number(amount) * 100,
       status: "INITIATED",
-      phonepe: { rawResponse: phonepeResp.data },
+      metaInfo: { userId, phone },
+      phonepeToken: token,
+      transactionDetails: orderResponse.data,
     });
 
-    // PhonePe may return a redirect / checkout token / deep link; return to frontend
-    return res.json({ success: true, data: phonepeResp.data, payment: p });
+    // SDK Payload for frontend
+    const sdkPayload = {
+      orderId: transactionId,
+      merchantId: MERCHANT_ID,
+      token: token,
+      paymentMode: { type: "PAY_PAGE" },
+    };
+
+    res.json({
+      success: true,
+      request: JSON.stringify(sdkPayload),
+      transactionId,
+    });
   } catch (err) {
-    console.error(err.response ? err.response.data : err.message);
-    return res.status(500).json({
-      error: "Server error",
-      details: err.response ? err.response.data : err.message,
+    console.error("Payment Init Error:", err?.response?.data || err.message);
+    res.status(500).json({
+      success: false,
+      message: "Payment init failed",
+      error: err?.response?.data,
     });
   }
 };
 
-// webhook endpoint
-const paymentWebhook = async (req, res) => {
+// PAYMENT STATUS
+const paymentStatus = async (req, res) => {
   try {
-    const body = req.body;
-    const receivedXVerify = req.headers["x-verify"] || req.headers["X-VERIFY"];
-    const callbackPath = "/v3/charge/callback";
+    const { transactionId } = req.query; // ✅ THIS MUST BE YOUR UUID
 
-    const ok = verifyCallbackSignature(
-      body,
-      callbackPath,
-      process.env.PHONEPE_SALT,
-      process.env.PHONEPE_SALT_INDEX || "1",
-      receivedXVerify
-    );
-    if (!ok) {
-      console.warn("Invalid X-VERIFY", receivedXVerify);
-      return res.status(400).send("invalid signature");
-    }
-
-    const orderId =
-      body.merchantTransactionId || body.merchantId || body.orderId; // adjust based on actual callback fields
-    // Find payment and update
-    const payment = await Payment.findOne({ orderId });
-    if (!payment) {
-      // optionally create a record
-      await Payment.create({
-        orderId,
-        amount: body.amount || 0,
-        status: body.status || "UNKNOWN",
-        phonepe: { rawResponse: body },
-        events: [{ payload: body }],
+    if (!transactionId) {
+      return res.status(400).json({
+        success: false,
+        message: "transactionId is required",
       });
-    } else {
-      payment.status = body.status || payment.status;
-      payment.phonepe.transactionId =
-        body.transactionId || payment.phonepe.transactionId;
-      payment.phonepe.rawResponse = body;
-      payment.events.push({ payload: body });
-      await payment.save();
     }
 
-    // Acknowledge to PhonePe quickly
-    res.json({ status: "ok" });
-  } catch (err) {
-    console.error(err);
-    res.status(500).send("error");
-  }
-};
+    const authToken = await getAccessToken();
 
-const checkStatus = async (req, res) => {
-  try {
-    const { orderId } = req.params;
-    const payment = await Payment.findOne({ orderId });
-    if (!payment) return res.status(404).json({ error: "not found" });
-    res.json({ payment });
+    const statusUrl = `https://api-preprod.phonepe.com/apis/pg-sandbox/checkout/v2/order/${transactionId}/status`;
+
+    const response = await axios.get(statusUrl, {
+      headers: {
+        accept: "application/json",
+        Authorization: `O-Bearer ${authToken}`,
+      },
+    });
+
+    const paymentStatus = response.data.state; 
+
+    // ✅ UPDATE DATABASE
+    await Payment.findOneAndUpdate(
+      { orderId: transactionId }, // ✅ UUID MATCH
+      {
+        status: paymentStatus,
+        transactionDetails: response.data,
+      }
+    );
+
+    res.json({
+      success: true,
+      paymentStatus,
+    });
   } catch (error) {
-    console.log("Error while checking status: ", error.message);
+    console.error("Status Error:", error.response?.data || error.message);
+
+    res.status(500).json({
+      success: false,
+      message: "Status check failed",
+      error: error.response?.data || error.message,
+    });
   }
 };
 
-export { createPayment, paymentWebhook, checkStatus };
+export { createPayment, paymentStatus };

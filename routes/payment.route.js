@@ -1,11 +1,12 @@
 import express from "express";
-import { createPayment, paymentWebhook } from "../controllers/payment.controller.js";
+import {
+  createPayment,
+  paymentStatus,
+} from "../controllers/payment.controller.js";
 
 const router = express.Router();
 
-router.post("/create", createPayment);
-router.post("/webhook", paymentWebhook);
-router.get("/status/:orderId", paymentWebhook);
-
+router.post("/initialize-payment", createPayment);
+router.get("/payment-status", paymentStatus);
 
 export default router;

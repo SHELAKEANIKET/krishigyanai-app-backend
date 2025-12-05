@@ -1,6 +1,8 @@
 import { CropMaster } from "../models/crop.model.js";
 import { Farm } from "../models/farm.model.js";
 import { uploadOnCloudinary } from "../utils/cloudinary.js";
+import { UserCrop } from "../models/crop.model.js";
+import axios from "axios";
 
 // admin add crop
 const adminaddCrop = async (req, res) => {

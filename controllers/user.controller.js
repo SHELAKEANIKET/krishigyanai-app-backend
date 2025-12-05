@@ -1,12 +1,4 @@
 import bcrypt from "bcrypt";
-// const slugify = require("slugify");
-// const multer = require("multer");
-// const path = require("path");
-// const { createMulterUpload } = require("../utils/multerConfig");
-// const FormData = require("form-data");
-// const axios = require("axios");
-// const GOOGLE_API_KEY = process.env.GOOGLE_API_KEY;
-
 import { User, AdminUser, AdminLoginLog } from "../models/user.model.js";
 import { uploadOnCloudinary } from "../utils/cloudinary.js";
 
@@ -62,39 +54,43 @@ const addUser = async (req, res) => {
 };
 
 // update user
-const updateUserProfile = async (req, res) => {
+export const updateUserProfile = async (req, res) => {
   try {
     const userId = req.params.id;
-
-    const { name, phone, country, state, district } = req.body;
 
     if (!userId) {
       return res
         .status(400)
-        .json({ success: false, message: "User ID is required" });
+        .json({ success: false, message: "User ID required" });
     }
 
-    // Build an object with fields to update
-    const updateData = {};
-    if (name !== undefined) updateData.name = name;
-    if (phone !== undefined) updateData.phone = phone;
-    if (country !== undefined) updateData.country = country;
-    if (state !== undefined) updateData.state = state;
-    if (district !== undefined) updateData.district = district;
+    const { name, phone, country, state, district } = req.body;
 
+    const updateData = {};
+    if (name) updateData.name = name;
+    if (phone) updateData.phone = phone;
+    if (country) updateData.country = country;
+    if (state) updateData.state = state;
+    if (district) updateData.district = district;
+
+    // ✅ IMAGE UPLOAD
     if (req.file) {
       const uploadedImage = await uploadOnCloudinary(req.file.path, "profiles");
 
-      if (uploadedImage) {
-        updateData.profile_image = uploadedImage.secure_url;
+      if (!uploadedImage) {
+        return res.status(500).json({
+          success: false,
+          message: "Cloudinary upload failed",
+        });
       }
+
+      updateData.profile_image = uploadedImage.secure_url;
     }
 
-    // Update user
     const updatedUser = await User.findByIdAndUpdate(
       userId,
       { $set: updateData },
-      { new: true } // return updated document
+      { new: true }
     );
 
     if (!updatedUser) {
@@ -103,14 +99,17 @@ const updateUserProfile = async (req, res) => {
         .json({ success: false, message: "User not found" });
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "User profile updated successfully",
       user: updatedUser,
     });
-  } catch (err) {
-    console.error("❌ Update User Error:", err.message);
-    res.status(500).json({ success: false, error: err.message });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Server Error",
+      error: error.message,
+    });
   }
 };
 
@@ -133,8 +132,6 @@ const getUserById = async (req, res) => {
         .status(404)
         .json({ success: false, message: "User not found" });
     }
-
-    console.log("✅ Fetched user:", user);
 
     res.status(200).json({
       success: true,

@@ -1,8 +1,7 @@
 import multer from "multer";
 import fs from "fs";
-import path from "path"
+import path from "path";
 
-//* stores the course images url file in the "./public/temp" folder
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
     const folder =
@@ -36,4 +35,9 @@ const storage = multer.diskStorage({
   },
 });
 
-export const upload = multer({ storage });
+export const upload = multer({
+  storage,
+  limits: {
+    fileSize: 10 * 1024 * 1024,
+  },
+});

@@ -1,5 +1,6 @@
 import { Cart } from "../models/cart.model.js";
 import { IotProduct } from "../models/iotProduct.model.js";
+import { Product } from "../models/product.model.js";
 
 // add to cart
 const addToCart = async (req, res) => {
@@ -372,7 +373,6 @@ const getIotCartItems = async (req, res) => {
     });
   }
 };
-
 
 export {
   addToCart,
