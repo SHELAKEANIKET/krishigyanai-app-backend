@@ -54,7 +54,7 @@ const addUser = async (req, res) => {
 };
 
 // update user
-export const updateUserProfile = async (req, res) => {
+const updateUserProfile = async (req, res) => {
   try {
     const userId = req.params.id;
 
