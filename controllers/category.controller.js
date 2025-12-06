@@ -1,5 +1,6 @@
 import { Category } from "../models/category.model.js";
 import { uploadOnCloudinary } from "../utils/cloudinary.js";
+import slugify from "slugify";
 
 // add category
 const addCategory = async (req, res) => {
