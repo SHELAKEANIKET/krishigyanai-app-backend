@@ -4,6 +4,8 @@ import fs from "fs";
 import FormData from "form-data";
 import axios from "axios";
 
+const HF_BASE_URL = process.env.HF_URL;
+
 const fertilizerCalculator = async (req, res) => {
   try {
     // Ensure req.body exists
@@ -117,14 +119,10 @@ const detectFruits = async (req, res) => {
         );
       });
 
-      const response = await axios.post(
-        "https://aniketshelake-fruit-counting.hf.space/detect",
-        form,
-        {
-          headers: form.getHeaders(),
-          maxBodyLength: Infinity,
-        }
-      );
+      const response = await axios.post(`${HF_BASE_URL}/detect`, form, {
+        headers: form.getHeaders(),
+        maxBodyLength: Infinity,
+      });
 
       req.files.forEach((file) => fs.unlinkSync(file.path));
 
