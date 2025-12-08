@@ -1,6 +1,7 @@
 import { User } from "../models/user.model.js";
 import { Product } from "../models/product.model.js";
 import { uploadOnCloudinary } from "../utils/cloudinary.js";
+import slugify from "slugify";
 
 // get products
 const getProducts = async (req, res) => {
@@ -15,14 +16,24 @@ const getProducts = async (req, res) => {
 // add product
 const addProduct = async (req, res) => {
   try {
-    const { name, slug, category, status, description, varieties } = req.body;
+    const { name, category, status, description, varieties } = req.body;
 
     // Validate required fields
-    if (!name || !slug || !category || !status || !description) {
+    if (!name || !category || !status || !description) {
       return res.status(400).json({
         status: "error",
         message: "All fields are required",
       });
+    }
+
+    const slug = slugify(category, { lower: true, strict: true });
+
+    // Check duplicate
+    const existing = await Product.findOne({ slug });
+    if (existing) {
+      return res
+        .status(400)
+        .json({ status: "error", message: "Product already exists" });
     }
 
     // Parse varieties JSON
@@ -48,7 +59,7 @@ const addProduct = async (req, res) => {
     let productImages = [];
 
     for (const file of req.files) {
-      const uploadResult = await uploadOnCloudinary(file, "products");
+      const uploadResult = await uploadOnCloudinary(file.path, "products");
 
       if (uploadResult) {
         productImages.push({

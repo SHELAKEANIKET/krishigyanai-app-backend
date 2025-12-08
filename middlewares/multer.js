@@ -5,7 +5,7 @@ import path from "path";
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
     const folder =
-      file.fieldname === "productImage"
+      file.fieldname === "images[]"
         ? "products"
         : file.fieldname === "categoryImage"
         ? "categories"

@@ -14,7 +14,7 @@ import { upload } from "../middlewares/multer.js";
 const router = express.Router();
 
 router.post("/addProduct", upload.array("images[]"), addProduct);
-router.put("/updateProduct/:id", updateProduct);
+router.put("/updateProduct/:id", upload.array("images[]"), updateProduct);
 router.get("/getProducts", getProducts);
 router.get("/getAllProducts", getAllProducts);
 router.get("/getProductsByCategory/:category", getProductsByCategory);

@@ -11,7 +11,7 @@ const chatBot = async (req, res) => {
     }
 
     // Call external chatbot API
-    const response = await axios.post("http://34.173.139.249:8000/api/chat", {
+    const response = await axios.post("https://python.krishigyanai.com/api/chat", {
       user_id,
       query,
       language: language || "English", // fallback to English
@@ -66,7 +66,7 @@ const chatVoiceBot = async (req, res) => {
 
     // 🔹 3️⃣ Call STT API
     const sttResponse = await axios.post(
-      "http://34.173.139.249:8000/api/speech-to-text",
+      "https://python.krishigyanai.com/api/speech-to-text",
       sttPayload,
       { headers: { "Content-Type": "application/json" } }
     );
@@ -113,7 +113,7 @@ const chatHistory = async (req, res) => {
 
     // Call external chat history API
     const response = await axios.get(
-      `http://34.173.139.249:8000/api/chat-history/`,
+      `https://python.krishigyanai.com/api/chat-history/`,
       {
         params: {
           user_id,
