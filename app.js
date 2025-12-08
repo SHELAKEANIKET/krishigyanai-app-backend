@@ -25,7 +25,7 @@ import paymentRoutes from "./routes/payment.route.js";
 import otherRoutes from "./routes/other.route.js";
 
 const app = express();
-const PORT = process.env.PORT || 8000;
+const PORT = process.env.PORT || 3001;
 
 // connect to mongo db
 connectDB(); // make sure this points to your db.js

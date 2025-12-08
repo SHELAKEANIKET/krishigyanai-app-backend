@@ -1,5 +1,5 @@
 import { User } from "../models/user.model.js";
-import { ProductType, Product } from "../models/product.model.js";
+import { Product } from "../models/product.model.js";
 import { uploadOnCloudinary } from "../utils/cloudinary.js";
 
 // get products
