@@ -1,3 +1,8 @@
+import axios from "axios";
+import fs from "fs"
+import path from "path";
+import multer from "multer";
+
 // chatbot
 const chatBot = async (req, res) => {
   try {
@@ -113,7 +118,7 @@ const chatHistory = async (req, res) => {
 
     // Call external chat history API
     const response = await axios.get(
-      `https://api.krishigyanai.com/api/chat-history/`,
+      `https://python.krishigyanai.com/api/chat-history/`,
       {
         params: {
           user_id,
