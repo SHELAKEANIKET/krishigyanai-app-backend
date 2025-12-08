@@ -101,7 +101,6 @@ const updateProduct = async (req, res) => {
       name,
       slug,
       category,
-      type,
       status,
       description,
       varieties,
@@ -143,7 +142,6 @@ const updateProduct = async (req, res) => {
     existingProduct.name = name || existingProduct.name;
     existingProduct.slug = slug || existingProduct.slug;
     existingProduct.category = category || existingProduct.category;
-    existingProduct.type = type || existingProduct.type;
     existingProduct.status = status || existingProduct.status;
     existingProduct.description = description || existingProduct.description;
     existingProduct.varieties = varietiesArray;
@@ -172,11 +170,6 @@ const getAllProducts = async (req, res) => {
       .populate({
         path: "category",
         select: "category slug",
-        options: { lean: true },
-      })
-      .populate({
-        path: "type",
-        select: "productType slug",
         options: { lean: true },
       })
       .sort({ createdAt: -1 })
@@ -224,11 +217,6 @@ const getProductsByCategory = async (req, res) => {
         select: "category slug",
         options: { lean: true },
       })
-      .populate({
-        path: "type",
-        select: "productType slug",
-        options: { lean: true },
-      })
       .sort({ createdAt: -1 })
       .lean();
 
@@ -268,11 +256,6 @@ const getProductById = async (req, res) => {
       .populate({
         path: "category",
         select: "category slug",
-        options: { lean: true },
-      })
-      .populate({
-        path: "type",
-        select: "productType slug",
         options: { lean: true },
       })
       .lean();
