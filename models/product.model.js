@@ -19,11 +19,7 @@ const productSchema = new mongoose.Schema(
         price: { type: Number, required: true },
       },
     ],
-    images: [
-      {
-        url: { type: String, required: true },
-      },
-    ],
+    images: [{ type: String }],
   },
   { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } }
 );

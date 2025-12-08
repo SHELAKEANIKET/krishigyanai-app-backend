@@ -26,7 +26,7 @@ const addProduct = async (req, res) => {
       });
     }
 
-    const slug = slugify(category, { lower: true, strict: true });
+    const slug = slugify(name, { lower: true, strict: true });
 
     // Check duplicate
     const existing = await Product.findOne({ slug });
@@ -62,9 +62,7 @@ const addProduct = async (req, res) => {
       const uploadResult = await uploadOnCloudinary(file.path, "products");
 
       if (uploadResult) {
-        productImages.push({
-          url: uploadResult.secure_url,
-        });
+        productImages.push(uploadResult.secure_url);
       }
     }
 
