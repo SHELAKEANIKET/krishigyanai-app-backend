@@ -113,7 +113,7 @@ const chatHistory = async (req, res) => {
 
     // Call external chat history API
     const response = await axios.get(
-      `https://python.krishigyanai.com/api/chat-history/`,
+      `https://api.krishigyanai.com/api/chat-history/`,
       {
         params: {
           user_id,
