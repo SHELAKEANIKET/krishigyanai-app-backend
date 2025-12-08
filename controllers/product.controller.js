@@ -12,146 +12,13 @@ const getProducts = async (req, res) => {
   }
 };
 
-// add product type
-const addProductType = async (req, res) => {
-  try {
-    const { productType } = req.body;
-
-    if (!productType) {
-      return res
-        .status(400)
-        .json({ status: "error", message: "Product type is required" });
-    }
-
-    const slug = slugify(productType, { lower: true, strict: true });
-
-    // check duplicate
-    const existing = await ProductType.findOne({ slug });
-    if (existing) {
-      return res
-        .status(400)
-        .json({ status: "error", message: "Product type already exists" });
-    }
-
-    const newProductType = new ProductType({
-      productType,
-      slug,
-    });
-
-    await newProductType.save();
-
-    res.status(201).json({
-      status: "success",
-      message: "Product type added successfully",
-      data: newProductType,
-    });
-  } catch (err) {
-    console.error("Add ProductType Error:", err.message);
-    res.status(500).json({ status: "error", message: "Server error" });
-  }
-};
-
-// get product types
-const getProductTypes = async (req, res) => {
-  try {
-    const productTypes = await ProductType.find().sort({ createdAt: -1 });
-
-    res.status(200).json({
-      status: "success",
-      count: productTypes.length,
-      data: productTypes,
-    });
-  } catch (err) {
-    console.error("Get ProductTypes Error:", err.message);
-    res.status(500).json({ status: "error", message: "Server error" });
-  }
-};
-
-// update product type
-const updateProductType = async (req, res) => {
-  upload(req, res, async function (err) {
-    try {
-      if (err) {
-        return res.status(400).json({
-          status: "error",
-          message: "Upload failed",
-          error: err.message,
-        });
-      }
-
-      // Now req.body will have the FormData fields
-      const { id, productType } = req.body;
-
-      if (!id) {
-        return res
-          .status(400)
-          .json({ status: "error", message: "Product Type ID is required" });
-      }
-
-      const existing = await ProductType.findById(id.trim());
-      if (!existing) {
-        return res
-          .status(404)
-          .json({ status: "error", message: "Product Type not found" });
-      }
-
-      if (productType) {
-        existing.productType = productType;
-        existing.slug = slugify(productType, { lower: true, strict: true });
-      }
-
-      await existing.save();
-
-      res.status(200).json({
-        status: "success",
-        message: "Product Type updated successfully",
-        data: existing,
-      });
-    } catch (err) {
-      console.error("Update ProductType Error:", err.message);
-      res.status(500).json({ status: "error", message: "Server error" });
-    }
-  });
-};
-
-// delete product type
-const deleteProductType = async (req, res) => {
-  try {
-    const { id } = req.body;
-
-    if (!id) {
-      return res
-        .status(400)
-        .json({ status: "error", message: "Product Type ID is required" });
-    }
-
-    const existing = await ProductType.findById(id.trim());
-    if (!existing) {
-      return res
-        .status(404)
-        .json({ status: "error", message: "Product Type not found" });
-    }
-
-    await ProductType.findByIdAndDelete(id.trim());
-
-    res.status(200).json({
-      status: "success",
-      message: "Product Type deleted successfully",
-    });
-  } catch (err) {
-    console.error("Delete ProductType Error:", err.message);
-    res.status(500).json({ status: "error", message: "Server error" });
-  }
-};
-
 // add product
 const addProduct = async (req, res) => {
   try {
-    const { name, slug, category, type, status, description, varieties } =
-      req.body;
+    const { name, slug, category, status, description, varieties } = req.body;
 
     // Validate required fields
-    if (!name || !slug || !category || !type || !status || !description) {
+    if (!name || !slug || !category || !status || !description) {
       return res.status(400).json({
         status: "error",
         message: "All fields are required",
@@ -194,7 +61,6 @@ const addProduct = async (req, res) => {
       name,
       slug,
       category,
-      type,
       status,
       description,
       varieties: varietiesArray,
@@ -468,10 +334,6 @@ const deleteProductById = async (req, res) => {
 
 export {
   getProducts,
-  addProductType,
-  getProductTypes,
-  updateProductType,
-  deleteProductType,
   addProduct,
   updateProduct,
   getAllProducts,

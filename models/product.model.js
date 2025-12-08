@@ -1,25 +1,6 @@
 import mongoose from "mongoose";
 
-// type
-const ProductTypeSchema = new mongoose.Schema(
-  {
-    productType: { type: String, required: true, unique: true },
-    slug: { type: String, required: true, unique: true },
-  },
-  { timestamps: true }
-);
-
-// Virtual id
-ProductTypeSchema.virtual("id").get(function () {
-  return this._id.toHexString();
-});
-
-// Include virtuals in JSON
-ProductTypeSchema.set("toJSON", { virtuals: true });
-
-export const ProductType = mongoose.model("ProductType", ProductTypeSchema);
-
-// main product
+// product
 const productSchema = new mongoose.Schema(
   {
     name: { type: String, required: true },
@@ -27,11 +8,6 @@ const productSchema = new mongoose.Schema(
     category: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Category",
-      required: true,
-    },
-    type: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "ProductType",
       required: true,
     },
     status: { type: String, enum: ["active", "inactive"], default: "active" },
