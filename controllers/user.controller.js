@@ -1,117 +1,118 @@
 import bcrypt from "bcrypt";
 import { User, AdminUser, AdminLoginLog } from "../models/user.model.js";
 import { uploadOnCloudinary } from "../utils/cloudinary.js";
+import jwt from "jsonwebtoken";
 
 // add user
-const addUser = async (req, res) => {
-  try {
-    const { phone } = req.body;
+// const addUser = async (req, res) => {
+//   try {
+//     const { phone } = req.body;
 
-    if (!phone) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Phone is required" });
-    }
+//     if (!phone) {
+//       return res
+//         .status(400)
+//         .json({ success: false, message: "Phone is required" });
+//     }
 
-    // Default OTP for now
-    const otp = "000000";
+//     // Default OTP for now
+//     const otp = "000000";
 
-    // Check if user exists
-    let user = await User.findOne({ phone });
+//     // Check if user exists
+//     let user = await User.findOne({ phone });
 
-    if (user) {
-      // User exists -> update OTP
-      user.otp = otp;
-      await user.save();
+//     if (user) {
+//       // User exists -> update OTP
+//       user.otp = otp;
+//       await user.save();
 
-      return res.status(200).json({
-        success: true,
-        message: "OTP updated. Login successful",
-        userId: user._id, // ✅ return userId
-        user,
-      });
-    } else {
-      // User does not exist -> create new
-      const newUser = new User({
-        phone,
-        otp,
-        logintype: "otp_login", // default
-      });
+//       return res.status(200).json({
+//         success: true,
+//         message: "OTP updated. Login successful",
+//         userId: user._id, // ✅ return userId
+//         user,
+//       });
+//     } else {
+//       // User does not exist -> create new
+//       const newUser = new User({
+//         phone,
+//         otp,
+//         logintype: "otp_login", // default
+//       });
 
-      await newUser.save();
+//       await newUser.save();
 
-      return res.status(201).json({
-        success: true,
-        message: "User registered successfully",
-        userId: newUser._id, // ✅ return userId
-        user: newUser,
-      });
-    }
-  } catch (err) {
-    console.error("Add User Error:", err.message);
-    res.status(500).json({ success: false, error: err.message });
-  }
-};
+//       return res.status(201).json({
+//         success: true,
+//         message: "User registered successfully",
+//         userId: newUser._id, // ✅ return userId
+//         user: newUser,
+//       });
+//     }
+//   } catch (err) {
+//     console.error("Add User Error:", err.message);
+//     res.status(500).json({ success: false, error: err.message });
+//   }
+// };
 
 // update user
-const updateUserProfile = async (req, res) => {
-  try {
-    const userId = req.params.id;
+// const updateUserProfile = async (req, res) => {
+//   try {
+//     const userId = req.params.id;
 
-    if (!userId) {
-      return res
-        .status(400)
-        .json({ success: false, message: "User ID required" });
-    }
+//     if (!userId) {
+//       return res
+//         .status(400)
+//         .json({ success: false, message: "User ID required" });
+//     }
 
-    const { name, phone, country, state, district } = req.body;
+//     const { name, phone, country, state, district } = req.body;
 
-    const updateData = {};
-    if (name) updateData.name = name;
-    if (phone) updateData.phone = phone;
-    if (country) updateData.country = country;
-    if (state) updateData.state = state;
-    if (district) updateData.district = district;
+//     const updateData = {};
+//     if (name) updateData.name = name;
+//     if (phone) updateData.phone = phone;
+//     if (country) updateData.country = country;
+//     if (state) updateData.state = state;
+//     if (district) updateData.district = district;
 
-    // ✅ IMAGE UPLOAD
-    if (req.file) {
-      const uploadedImage = await uploadOnCloudinary(req.file.path, "profiles");
+//     // ✅ IMAGE UPLOAD
+//     if (req.file) {
+//       const uploadedImage = await uploadOnCloudinary(req.file.path, "profiles");
 
-      if (!uploadedImage) {
-        return res.status(500).json({
-          success: false,
-          message: "Cloudinary upload failed",
-        });
-      }
+//       if (!uploadedImage) {
+//         return res.status(500).json({
+//           success: false,
+//           message: "Cloudinary upload failed",
+//         });
+//       }
 
-      updateData.profile_image = uploadedImage.secure_url;
-    }
+//       updateData.profile_image = uploadedImage.secure_url;
+//     }
 
-    const updatedUser = await User.findByIdAndUpdate(
-      userId,
-      { $set: updateData },
-      { new: true }
-    );
+//     const updatedUser = await User.findByIdAndUpdate(
+//       userId,
+//       { $set: updateData },
+//       { new: true }
+//     );
 
-    if (!updatedUser) {
-      return res
-        .status(404)
-        .json({ success: false, message: "User not found" });
-    }
+//     if (!updatedUser) {
+//       return res
+//         .status(404)
+//         .json({ success: false, message: "User not found" });
+//     }
 
-    return res.status(200).json({
-      success: true,
-      message: "User profile updated successfully",
-      user: updatedUser,
-    });
-  } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: "Server Error",
-      error: error.message,
-    });
-  }
-};
+//     return res.status(200).json({
+//       success: true,
+//       message: "User profile updated successfully",
+//       user: updatedUser,
+//     });
+//   } catch (error) {
+//     return res.status(500).json({
+//       success: false,
+//       message: "Server Error",
+//       error: error.message,
+//     });
+//   }
+// };
 
 // get user by id
 const getUserById = async (req, res) => {
@@ -487,9 +488,191 @@ const updateUserLanguage = async (req, res) => {
   }
 };
 
+// register user
+const registerUser = async (req, res) => {
+  try {
+    const { fullName, email, phone, gender, age, password } = req.body;
+
+    if (!fullName || !email || !phone || !gender || !age || !password) {
+      return res.status(400).json({
+        success: false,
+        message: "All fields are required",
+      });
+    }
+
+    const existingUser = await User.findOne({
+      $or: [{ email }, { phone }],
+    });
+
+    if (existingUser) {
+      return res.status(409).json({
+        success: false,
+        message: "User already exists",
+      });
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    const user = await User.create({
+      fullName,
+      email,
+      phone,
+      gender,
+      age,
+      password: hashedPassword,
+    });
+
+    const token = jwt.sign(
+      { id: user._id },
+      process.env.JWT_SECRET,
+      { expiresIn: "7d" }
+    );
+
+    res.status(201).json({
+      success: true,
+      message: "Registration successful",
+      token,
+      user: {
+        id: user._id,
+        fullName: user.fullName,
+        email: user.email,
+        phone: user.phone,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+// sign-in user
+const signInUser = async (req, res) => {
+  try {
+    const { email, phone, password } = req.body;
+
+    if (!password) {
+      return res.status(400).json({
+        success: false,
+        message: "Password is required",
+      });
+    }
+
+    if (!email && !phone) {
+      return res.status(400).json({
+        success: false,
+        message: "Email or phone is required",
+      });
+    }
+
+    const user = await User.findOne({
+      $or: [
+        email ? { email } : null,
+        phone ? { phone } : null,
+      ].filter(Boolean),
+    });
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    const isPasswordValid = await bcrypt.compare(password, user.password);
+
+    if (!isPasswordValid) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid credentials",
+      });
+    }
+
+    const token = jwt.sign(
+      { id: user._id },
+      process.env.JWT_SECRET,
+      { expiresIn: "7d" }
+    );
+
+    res.status(200).json({
+      success: true,
+      message: "Login successful",
+      token,
+      user: {
+        id: user._id,
+        fullName: user.fullName,
+        email: user.email,
+        phone: user.phone,
+        profile_image: user.profile_image,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+// update user
+const updateProfile = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const updateData = {};
+
+    if (req.body.fullName) updateData.fullName = req.body.fullName;
+    if (req.body.phone) updateData.phone = req.body.phone;
+    if (req.body.gender) updateData.gender = req.body.gender;
+    if (req.body.age) updateData.age = req.body.age;
+
+    // 📍 Address fields
+    if (req.body.country) updateData.country = req.body.country;
+    if (req.body.state) updateData.state = req.body.state;
+    if (req.body.district) updateData.district = req.body.district;
+
+    // 🖼️ Cloudinary image upload
+    if (req.file) {
+      const uploadedImage = await uploadOnCloudinary(req.file.path, "profiles");
+
+      if (!uploadedImage) {
+        return res.status(500).json({
+          success: false,
+          message: "Cloudinary upload failed",
+        });
+      }
+
+      updateData.profile_image = uploadedImage.secure_url;
+    }
+
+    const updatedUser = await User.findByIdAndUpdate(
+      userId,
+      { $set: updateData },
+      { new: true }
+    ).select("-password");
+
+    if (!updatedUser) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Profile updated successfully",
+      data: updatedUser,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+
 export {
-  addUser,
-  updateUserProfile,
   getUserById,
   getAllUsers,
   verifyOtp,
@@ -502,4 +685,7 @@ export {
   getAdminLoginLogs,
   googleLogin,
   updateUserLanguage,
+  registerUser,
+  updateProfile,
+  signInUser
 };
