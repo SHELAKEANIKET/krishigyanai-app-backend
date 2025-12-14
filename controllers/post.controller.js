@@ -133,10 +133,10 @@ const getAllPosts = async (req, res) => {
     // 🟩 Fetch all posts (latest first)
     const posts = await Post.find()
       .sort({ createdAt: -1 })
-      .populate("userId", "name profile_image")
+      .populate("userId", "fullName profile_image")
       .populate({
         path: "comments",
-        populate: { path: "userId", select: "name profile_image" },
+        populate: { path: "userId", select: "fullName profile_image" },
       });
 
     // 🟨 Now, get likes, dislikes, and shares for all posts in one go
@@ -145,15 +145,15 @@ const getAllPosts = async (req, res) => {
     const [likes, dislikes, shares] = await Promise.all([
       Like.find({ postId: { $in: postIds } }).populate(
         "userId",
-        "name profile_image"
+        "fullName profile_image"
       ),
       Dislike.find({ postId: { $in: postIds } }).populate(
         "userId",
-        "name profile_image"
+        "fullName profile_image"
       ),
       Share.find({ postId: { $in: postIds } }).populate(
         "userId",
-        "name profile_image"
+        "fullName profile_image"
       ),
     ]);
 
@@ -164,7 +164,7 @@ const getAllPosts = async (req, res) => {
         if (!acc[id]) acc[id] = [];
         acc[id].push({
           _id: item.userId?._id,
-          name: item.userId?.name || "Deleted User",
+          name: item.userId?.fullName || "User",
           avatar: item.userId?.profile_image || null,
         });
         return acc;
@@ -181,7 +181,7 @@ const getAllPosts = async (req, res) => {
       return {
         _id: post._id,
         userId: author._id || null,
-        user: author.name || "Deleted User",
+        user: author.fullName || "User",
         avatar: author.profile_image || null,
         caption: post.caption,
         post_image: post.post_image,
@@ -195,7 +195,7 @@ const getAllPosts = async (req, res) => {
           return {
             _id: c._id,
             userId: commentAuthor._id || null,
-            user: commentAuthor.name || "Deleted User",
+            user: commentAuthor.fullName || "User",
             avatar: commentAuthor.profile_image || null,
             comment: c.comment,
             createdAt: c.createdAt,
