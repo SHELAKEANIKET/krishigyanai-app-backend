@@ -3,12 +3,14 @@ import {
   detectFruits,
   fertilizerCalculator,
   getAgricultureNews,
+  getCurrentWeather,
   getFruitList,
   getImageType,
   getLeafList,
   getNearbyAgriShops,
   getNewsList,
   getUnits,
+  getWeatherForecast,
   predictFruit,
   predictLeaf,
 } from "../controllers/other.controller.js";
@@ -26,6 +28,7 @@ router.get("/getFruitList", getFruitList);
 router.post("/getNewsList", getNewsList);
 router.get("/latest-news", getAgricultureNews);
 router.get("/getNearByShops", getNearbyAgriShops);
-
+router.get("/getCurrentWeather/:latitude&:longitude", getCurrentWeather);
+router.get("/getWeatherForecast/:latitude&:longitude", getWeatherForecast);
 
 export default router;

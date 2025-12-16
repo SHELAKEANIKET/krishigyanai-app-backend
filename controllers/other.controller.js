@@ -507,6 +507,122 @@ const getNearbyAgriShops = async (req, res) => {
   }
 };
 
+const getCurrentWeather = async (req, res) => {
+  try {
+    const API_KEY = process.env.GOOGLE_API_KEY;
+    const { latitude, longitude } = req.params;
+
+    // 1️⃣ Weather API
+    const weatherUrl =
+      `https://weather.googleapis.com/v1/currentConditions:lookup` +
+      `?key=${API_KEY}&location.latitude=${latitude}&location.longitude=${longitude}`;
+
+    const weatherForecastResponse = await axios.get(weatherUrl);
+
+    // 2️⃣ Reverse Geocoding API
+    const geoUrl =
+      `https://maps.googleapis.com/maps/api/geocode/json` +
+      `?latlng=${latitude},${longitude}&key=${API_KEY}`;
+
+    const geoResponse = await axios.get(geoUrl);
+
+    const components = geoResponse.data.results[0]?.address_components || [];
+
+    let area = null;
+    let city = null;
+    let state = null;
+
+    components.forEach((c) => {
+      if (
+        c.types.includes("sublocality_level_1") ||
+        c.types.includes("sublocality") ||
+        c.types.includes("neighborhood")
+      ) {
+        area = area || c.long_name;
+      }
+
+      if (c.types.includes("locality")) city = c.long_name;
+
+      if (c.types.includes("administrative_area_level_1")) state = c.long_name;
+    });
+
+    res.status(200).json({
+      status: "success",
+      location: {
+        area,
+        city,
+        state,
+        latitude,
+        longitude,
+      },
+      weather: weatherForecastResponse.data,
+    });
+  } catch (error) {
+    res.status(500).json({
+      status: "error",
+      message: error.response?.data || error.message,
+    });
+  }
+};
+
+const getWeatherForecast = async (req, res) => {
+  try {
+    const API_KEY = process.env.GOOGLE_API_KEY;
+    const { latitude, longitude } = req.params;
+
+    // 1️⃣ Weather API
+    const weatherUrl =
+      `https://weather.googleapis.com/v1/forecast/days:lookup` +
+      `?key=${API_KEY}&location.latitude=${latitude}&location.longitude=${longitude}&days=5`;
+
+    const weatherForecastResponse = await axios.get(weatherUrl);
+
+    // 2️⃣ Reverse Geocoding API
+    const geoUrl =
+      `https://maps.googleapis.com/maps/api/geocode/json` +
+      `?latlng=${latitude},${longitude}&key=${API_KEY}`;
+
+    const geoResponse = await axios.get(geoUrl);
+
+    const components = geoResponse.data.results[0]?.address_components || [];
+
+    let area = null;
+    let city = null;
+    let state = null;
+
+    components.forEach((c) => {
+      if (
+        c.types.includes("sublocality") ||
+        c.types.includes("sublocality_level_1") ||
+        c.types.includes("neighborhood")
+      ) {
+        area = area || c.long_name;
+      }
+
+      if (c.types.includes("locality")) city = c.long_name;
+
+      if (c.types.includes("administrative_area_level_1")) state = c.long_name;
+    });
+
+    res.status(200).json({
+      status: "success",
+      location: {
+        area,
+        city,
+        state,
+        latitude,
+        longitude,
+      },
+      weather: weatherForecastResponse.data,
+    });
+  } catch (error) {
+    res.status(500).json({
+      status: "error",
+      message: error.response?.data || error.message,
+    });
+  }
+};
+
 export {
   fertilizerCalculator,
   detectFruits,
@@ -520,4 +636,6 @@ export {
   getUnits,
   getAgricultureNews,
   getNearbyAgriShops,
+  getCurrentWeather,
+  getWeatherForecast,
 };
