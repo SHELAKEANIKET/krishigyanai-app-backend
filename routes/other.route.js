@@ -13,6 +13,7 @@ import {
   getWeatherForecast,
   predictFruit,
   predictLeaf,
+  sendEmail,
 } from "../controllers/other.controller.js";
 
 const router = express.Router();
@@ -30,5 +31,6 @@ router.get("/latest-news", getAgricultureNews);
 router.get("/getNearByShops", getNearbyAgriShops);
 router.get("/getCurrentWeather/:latitude&:longitude", getCurrentWeather);
 router.get("/getWeatherForecast/:latitude&:longitude", getWeatherForecast);
+router.post("/send-email", sendEmail);
 
 export default router;

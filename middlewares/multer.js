@@ -4,20 +4,40 @@ import path from "path";
 
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
-    const folder =
-      file.fieldname === "images[]"
-        ? "products"
-        : file.fieldname === "categoryImage"
-        ? "categories"
-        : file.fieldname === "iotProductImage"
-        ? "iotProducts"
-        : file.fieldname === "cropImage"
-        ? "crops"
-        : file.fieldname === "postImage"
-        ? "posts"
-        : file.fieldname === "profileImage"
-        ? "profiles"
-        : "others";
+    let folder = "others";
+
+    switch (file.fieldname) {
+      case "images[]":
+        folder = "products";
+        break;
+
+      case "categoryImage":
+        folder = "categories";
+        break;
+
+      case "iotProductImage":
+        folder = "iotProducts";
+        break;
+
+      case "cropImage":
+        folder = "crops";
+        break;
+
+      case "postImage":
+        folder = "posts";
+        break;
+
+      case "profileImage":
+        folder = "profiles";
+        break;
+
+      case "diagnosisImage":
+        folder = "diagnosisReports";
+        break;
+
+      default:
+        folder = "others";
+    }
 
     const uploadPath = `./public/uploads/${folder}`;
 
@@ -38,6 +58,6 @@ const storage = multer.diskStorage({
 export const upload = multer({
   storage,
   limits: {
-    fileSize: 10 * 1024 * 1024,
+    fileSize: 10 * 1024 * 1024, // 10MB
   },
 });

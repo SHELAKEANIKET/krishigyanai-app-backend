@@ -89,8 +89,6 @@ const removeFromCart = async (req, res) => {
   try {
     const { userId, productId, size, decrement = 1 } = req.body;
 
-    console.log(" req.body:", req.body);
-
     if (!userId || !productId) {
       return res
         .status(400)

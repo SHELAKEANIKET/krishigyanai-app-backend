@@ -22,6 +22,7 @@ import translateRoutes from "./routes/translate.route.js";
 import userRoutes from "./routes/user.route.js";
 import agriRoutes from "./routes/agri.route.js";
 import paymentRoutes from "./routes/payment.route.js";
+import cropDoctorRoutes from "./routes/cropDoctor.route.js";
 import otherRoutes from "./routes/other.route.js";
 
 const app = express();
@@ -70,6 +71,7 @@ app.use("/api/scheme", schemeRoutes);
 app.use("/api", translateRoutes);
 app.use("/api/user", userRoutes);
 app.use("/api/payments", paymentRoutes);
+app.use("/api/crop-doctor", cropDoctorRoutes);
 app.use("/api", agriRoutes);
 
 // Serve uploads
