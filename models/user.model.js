@@ -63,13 +63,11 @@ const userSchema = new mongoose.Schema(
   {
     fullName: {
       type: String,
-      required: true,
       trim: true,
     },
 
     email: {
       type: String,
-      required: true,
       unique: true,
       lowercase: true,
       trim: true,
@@ -84,18 +82,15 @@ const userSchema = new mongoose.Schema(
     gender: {
       type: String,
       enum: ["male", "female", "other"],
-      required: true,
     },
 
     age: {
       type: Number,
-      required: true,
       min: 1,
     },
 
     password: {
       type: String,
-      required: true,
       minlength: 6,
     },
 
