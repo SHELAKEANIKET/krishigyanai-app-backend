@@ -14,7 +14,6 @@ import {
   updateAdminUser,
   updateProfile,
   updateUserLanguage,
-  verifyOtp,
 } from "../controllers/user.controller.js";
 import { upload } from "../middlewares/multer.js";
 import { protect } from "../middlewares/auth.js";
@@ -39,7 +38,6 @@ router.post("/deleteAdminUser", deleteAdminUser);
 // );
 router.get("/getUserById/:userId", getUserById);
 router.get("/getAllUsers", getAllUsers);
-router.post("/verifyOtp", verifyOtp);
 router.post("/googleLogin", googleLogin);
 router.post("/updateUserLanguage", updateUserLanguage);
 
@@ -48,7 +46,7 @@ router.post("/signin", signInUser);
 router.put(
   "/update-profile/:userId",
   protect,
-  upload.single("profileImage"),
+  upload.fields([{ name: "profileImage", maxCount: 1 }]),
   updateProfile
 );
 

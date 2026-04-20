@@ -1,5 +1,6 @@
 import { Post, Like, Dislike, Share, Comment } from "../models/post.model.js";
-import { uploadOnCloudinary } from "../utils/cloudinary.js";
+import { uploadToS3 } from "../utils/s3Upload.js";
+import { deleteFromS3 } from "../utils/s3Delete.js";
 
 // create post
 const createPost = async (req, res) => {
@@ -12,20 +13,41 @@ const createPost = async (req, res) => {
         .json({ status: "error", message: "User ID is required" });
     }
 
-    // 🚀 Upload post image to Cloudinary
+    // 🚀 Upload post image to S3
     let postImage = null;
 
-    if (req.file) {
-      const uploadResult = await uploadOnCloudinary(req.file.path, "posts");
+    if (req.body.postImage && req.body.postImage.startsWith("data:")) {
+      try {
+        const base64Data = req.body.postImage.split(",")[1];
+        const mimeType = req.body.postImage.split(";")[0].split(":")[1];
+        const extension = mimeType.split("/")[1];
 
-      if (!uploadResult) {
-        return res.status(500).json({
-          status: "error",
-          message: "Image upload failed",
-        });
+        const buffer = Buffer.from(base64Data, "base64");
+        const fileName = `post_${Date.now()}.${extension}`;
+
+        const mockFile = {
+          buffer,
+          originalname: fileName,
+          mimetype: mimeType,
+          size: buffer.length,
+          fieldname: "postImage",
+        };
+
+        const uploaded = await uploadToS3(mockFile, userId);
+        if (!uploaded.url) {
+          uploaded.url = `https://${process.env.AWS_S3_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/${uploaded.key}`;
+        }
+        postImage = uploaded;
+      } catch (error) {
+        console.error("Base64 post image error:", error);
+        return res.status(400).json({ status: "error", message: "Invalid post image format" });
       }
-
-      postImage = uploadResult.secure_url; // Cloudinary image URL
+    } else if (req.file) {
+      const uploaded = await uploadToS3(req.file, userId);
+      if (!uploaded.url) {
+        uploaded.url = `https://${process.env.AWS_S3_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/${uploaded.key}`;
+      }
+      postImage = uploaded;
     }
 
     // 📝 Create new post entry
@@ -33,7 +55,7 @@ const createPost = async (req, res) => {
       userId,
       caption: caption || null,
       path: path || null,
-      post_image: postImage,
+      postImage: postImage,
     });
 
     await newPost.save();
@@ -91,9 +113,48 @@ const updatePost = async (req, res) => {
     if (path !== undefined) post.path = path;
 
     // Update image if provided
-    if (req.file) {
-      const uploadResult = await uploadOnCloudinary(req.file.path, "posts");
-      post.post_image = uploadResult.secure_url;
+    if (req.body.postImage && req.body.postImage.startsWith("data:")) {
+      try {
+        const base64Data = req.body.postImage.split(",")[1];
+        const mimeType = req.body.postImage.split(";")[0].split(":")[1];
+        const extension = mimeType.split("/")[1];
+
+        const buffer = Buffer.from(base64Data, "base64");
+        const fileName = `post_${Date.now()}.${extension}`;
+
+        const mockFile = {
+          buffer,
+          originalname: fileName,
+          mimetype: mimeType,
+          size: buffer.length,
+          fieldname: "postImage",
+        };
+
+        const uploaded = await uploadToS3(mockFile, userId);
+        if (!uploaded.url) {
+          uploaded.url = `https://${process.env.AWS_S3_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/${uploaded.key}`;
+        }
+
+        if (post.postImage?.key) {
+          await deleteFromS3(post.postImage.key);
+        }
+
+        post.postImage = uploaded;
+      } catch (error) {
+        console.error("Base64 post image update error:", error);
+        return res.status(400).json({ status: "error", message: "Invalid post image format" });
+      }
+    } else if (req.file) {
+      const uploaded = await uploadToS3(req.file, userId);
+      if (!uploaded.url) {
+        uploaded.url = `https://${process.env.AWS_S3_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/${uploaded.key}`;
+      }
+
+      if (post.postImage?.key) {
+        await deleteFromS3(post.postImage.key);
+      }
+
+      post.postImage = uploaded;
     }
 
     await post.save();
@@ -118,7 +179,7 @@ const getPostsByUserId = async (req, res) => {
     // Fetch posts with user's profile_image
     const posts = await Post.find({ userId })
       .sort({ createdAt: -1 })
-      .populate("userId", "name profile_image"); // only get name & profile_image
+      .populate("userId", "name profileImage");
 
     res.status(200).json({ status: "success", data: posts });
   } catch (error) {
@@ -133,10 +194,10 @@ const getAllPosts = async (req, res) => {
     // 🟩 Fetch all posts (latest first)
     const posts = await Post.find()
       .sort({ createdAt: -1 })
-      .populate("userId", "fullName profile_image")
+      .populate("userId", "fullName profileImage")
       .populate({
         path: "comments",
-        populate: { path: "userId", select: "fullName profile_image" },
+        populate: { path: "userId", select: "fullName profileImage" },
       });
 
     // 🟨 Now, get likes, dislikes, and shares for all posts in one go
@@ -145,15 +206,15 @@ const getAllPosts = async (req, res) => {
     const [likes, dislikes, shares] = await Promise.all([
       Like.find({ postId: { $in: postIds } }).populate(
         "userId",
-        "fullName profile_image"
+        "fullName profileImage"
       ),
       Dislike.find({ postId: { $in: postIds } }).populate(
         "userId",
-        "fullName profile_image"
+        "fullName profileImage"
       ),
       Share.find({ postId: { $in: postIds } }).populate(
         "userId",
-        "fullName profile_image"
+        "fullName profileImage"
       ),
     ]);
 
@@ -165,7 +226,7 @@ const getAllPosts = async (req, res) => {
         acc[id].push({
           _id: item.userId?._id,
           name: item.userId?.fullName || "User",
-          avatar: item.userId?.profile_image || null,
+          avatar: item.userId?.profileImage?.url || null,
         });
         return acc;
       }, {});
@@ -182,9 +243,9 @@ const getAllPosts = async (req, res) => {
         _id: post._id,
         userId: author._id || null,
         user: author.fullName || "User",
-        avatar: author.profile_image || null,
+        avatar: author.profileImage?.url || null,
         caption: post.caption,
-        post_image: post.post_image,
+        postImage: post.postImage,
         likes: likesMap[post._id] || [],
         dislikes: dislikesMap[post._id] || [],
         shares: sharesMap[post._id] || [],
@@ -196,7 +257,7 @@ const getAllPosts = async (req, res) => {
             _id: c._id,
             userId: commentAuthor._id || null,
             user: commentAuthor.fullName || "User",
-            avatar: commentAuthor.profile_image || null,
+            avatar: commentAuthor.profileImage?.url || null,
             comment: c.comment,
             createdAt: c.createdAt,
           };
@@ -379,6 +440,11 @@ const deletePost = async (req, res) => {
     await Share.deleteMany({ postId });
     await Comment.deleteMany({ postId });
     await Like.deleteMany({ postId });
+
+    // Delete post image from S3 if exists
+    if (post.postImage?.key) {
+      await deleteFromS3(post.postImage.key);
+    }
 
     // Delete the post
     await Post.findByIdAndDelete(postId);

@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { s3FileSchema } from "./s3_file_schema.model.js";
 
 const stageSchema = new mongoose.Schema({
   stage_name: { type: String, required: true },
@@ -11,7 +12,7 @@ const stageSchema = new mongoose.Schema({
 const cropSchema = new mongoose.Schema({
   crop_name: { type: String, required: true, unique: true },
   category: { type: String, required: true }, // e.g., Vegetables, Fruits, etc.
-  image: { type: String },
+  image: { type: s3FileSchema, default: null },
   stages: [stageSchema], // array of stage subdocuments
   created_at: { type: Date, default: Date.now },
 });

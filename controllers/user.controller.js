@@ -1,6 +1,7 @@
 import bcrypt from "bcrypt";
 import { User, AdminUser, AdminLoginLog } from "../models/user.model.js";
-import { uploadOnCloudinary } from "../utils/cloudinary.js";
+import { uploadToS3 } from "../utils/s3Upload.js";
+import { deleteFromS3 } from "../utils/s3Delete.js";
 import jwt from "jsonwebtoken";
 
 // add user
@@ -158,49 +159,6 @@ const getAllUsers = async (req, res) => {
     });
   } catch (err) {
     console.error("❌ Get All Users Error:", err.message);
-    res.status(500).json({ success: false, error: err.message });
-  }
-};
-
-// verify otp
-const verifyOtp = async (req, res) => {
-  try {
-    const { userId, otp } = req.body;
-
-    console.log("Verify OTP req.body:", req.body);
-
-    if (!userId || !otp) {
-      return res
-        .status(400)
-        .json({ success: false, message: "userId and otp are required" });
-    }
-
-    // Find the user by _id
-    const user = await User.findById(userId);
-
-    if (!user) {
-      return res
-        .status(404)
-        .json({ success: false, message: "User not found" });
-    }
-
-    // Compare OTP
-    if (user.otp === otp) {
-      // ✅ OTP matches
-      return res.status(200).json({
-        success: true,
-        message: "OTP verified successfully",
-        userId: user._id,
-      });
-    } else {
-      // ❌ OTP mismatch
-      return res.status(401).json({
-        success: false,
-        message: "Invalid OTP",
-      });
-    }
-  } catch (err) {
-    console.error("Verify OTP Error:", err.message);
     res.status(500).json({ success: false, error: err.message });
   }
 };
@@ -604,7 +562,7 @@ const signInUser = async (req, res) => {
         fullName: user.fullName,
         email: user.email,
         phone: user.phone,
-        profile_image: user.profile_image,
+        profileImage: user.profileImage,
       },
     });
   } catch (error) {
@@ -619,6 +577,15 @@ const signInUser = async (req, res) => {
 const updateProfile = async (req, res) => {
   try {
     const { userId } = req.params;
+
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
     const updateData = {};
 
     if (req.body.fullName) updateData.fullName = req.body.fullName;
@@ -631,18 +598,68 @@ const updateProfile = async (req, res) => {
     if (req.body.state) updateData.state = req.body.state;
     if (req.body.district) updateData.district = req.body.district;
 
-    // 🖼️ Cloudinary image upload
-    if (req.file) {
-      const uploadedImage = await uploadOnCloudinary(req.file.path, "profiles");
+    // Handle profile image - both Base64 and FormData
+    if (req.body.profileImage && req.body.profileImage.startsWith("data:")) {
+      try {
+        console.log("Processing base64 profile image...");
+        const base64Data = req.body.profileImage.split(",")[1];
+        const mimeType = req.body.profileImage.split(";")[0].split(":")[1];
+        const extension = mimeType.split("/")[1];
 
-      if (!uploadedImage) {
-        return res.status(500).json({
+        const buffer = Buffer.from(base64Data, "base64");
+        const fileName = `profile_${Date.now()}.${extension}`;
+
+        console.log("📦 Image details:", {
+          fileName,
+          mimeType,
+          size: buffer.length,
+        });
+
+        const mockFile = {
+          buffer,
+          originalname: fileName,
+          mimetype: mimeType,
+          size: buffer.length,
+          fieldname: "profileImage",
+        };
+
+        const uploaded = await uploadToS3(mockFile, userId);
+        console.log("✅ S3 upload successful:", uploaded);
+
+        // Ensure URL is present
+        if (!uploaded.url) {
+          uploaded.url = `https://${process.env.AWS_S3_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/${uploaded.key}`;
+        }
+
+        // Delete old profile image
+        if (user.profileImage?.key) {
+          console.log("🗑️ Deleting old profile image:", user.profileImage.key);
+          await deleteFromS3(user.profileImage.key);
+        }
+
+        updateData.profileImage = uploaded;
+      } catch (error) {
+        console.error("❌ Base64 profile image processing error:", error);
+        return res.status(400).json({
           success: false,
-          message: "Cloudinary upload failed",
+          message: "Invalid profile image format: " + error.message,
         });
       }
+    }
+    // Handle FormData profile image
+    else if (req.files && req.files.profileImage?.length) {
+      const uploaded = await uploadToS3(req.files.profileImage[0], userId);
 
-      updateData.profile_image = uploadedImage.secure_url;
+      // Ensure URL is present
+      if (!uploaded.url) {
+        uploaded.url = `https://${process.env.AWS_S3_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/${uploaded.key}`;
+      }
+
+      if (user.profileImage?.key) {
+        await deleteFromS3(user.profileImage.key);
+      }
+
+      updateData.profileImage = uploaded;
     }
 
     const updatedUser = await User.findByIdAndUpdate(
@@ -675,7 +692,6 @@ const updateProfile = async (req, res) => {
 export {
   getUserById,
   getAllUsers,
-  verifyOtp,
   addAdminUser,
   getAllAdminUsers,
   getAdminById,

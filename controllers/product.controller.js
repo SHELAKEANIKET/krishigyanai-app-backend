@@ -1,12 +1,12 @@
-import { User } from "../models/user.model.js";
 import { Product } from "../models/product.model.js";
-import { uploadOnCloudinary } from "../utils/cloudinary.js";
+import { uploadToS3 } from "../utils/s3Upload.js";
+import { deleteFromS3 } from "../utils/s3Delete.js";
 import slugify from "slugify";
 
 // get products
 const getProducts = async (req, res) => {
   try {
-    const products = await User.find({}); // from Product
+    const products = await Product.find({});
     res.status(200).json({ success: true, products });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -16,13 +16,13 @@ const getProducts = async (req, res) => {
 // add product
 const addProduct = async (req, res) => {
   try {
-    const { name, category, status, description, varieties } = req.body;
+    const { name, status, description, key_features, technical_details, price, product_type } = req.body;
 
     // Validate required fields
-    if (!name || !category || !status || !description) {
+    if (!name || !price || !product_type) {
       return res.status(400).json({
         status: "error",
-        message: "All fields are required",
+        message: "Name, price, and product type are required",
       });
     }
 
@@ -36,44 +36,73 @@ const addProduct = async (req, res) => {
         .json({ status: "error", message: "Product already exists" });
     }
 
-    // Parse varieties JSON
-    let varietiesArray = [];
-    try {
-      varietiesArray = JSON.parse(varieties);
-    } catch (e) {
-      return res.status(400).json({
-        status: "error",
-        message: "Invalid varieties format",
-      });
+    let keyFeaturesArray = [];
+    if (key_features) {
+      try {
+        keyFeaturesArray = typeof key_features === "string" ? JSON.parse(key_features) : key_features;
+      } catch (e) {
+        keyFeaturesArray = [key_features]; // Fallback if it's just a string instead of JSON
+      }
     }
 
-    // Validate images
-    if (!req.files || req.files.length === 0) {
-      return res.status(400).json({
-        status: "error",
-        message: "At least one image is required",
-      });
+    let techDetailsArray = [];
+    if (technical_details) {
+      try {
+        techDetailsArray = typeof technical_details === "string" ? JSON.parse(technical_details) : technical_details;
+      } catch (e) {
+        techDetailsArray = [technical_details];
+      }
     }
 
-    //  Upload all images to Cloudinary
+    //  Upload images to S3
     let productImages = [];
 
-    for (const file of req.files) {
-      const uploadResult = await uploadOnCloudinary(file.path, "products");
+    // if (!req.files?.['images[]']?.length) {
+    //   return res.status(400).json({
+    //     error: 'File is empty or not received - check multer config'
+    //   });
+    // }
 
-      if (uploadResult) {
-        productImages.push(uploadResult.secure_url);
+    if (req.files && req.files["images[]"]) {
+      for (const file of req.files["images[]"]) {
+        const uploaded = await uploadToS3(file, "productImages");
+        if (!uploaded.url) {
+          uploaded.url = `https://${process.env.AWS_S3_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/${uploaded.key}`;
+        }
+        productImages.push(uploaded);
+      }
+    }
+
+    // Upload videos to S3
+    let productVideos = [];
+
+    // if (!req.files?.['videos[]']?.length) {
+    //   return res.status(400).json({
+    //     error: 'File is empty or not received - check multer config'
+    //   });
+    // }
+
+    if (req.files && req.files["videos[]"]) {
+      for (const file of req.files["videos[]"]) {
+        const uploaded = await uploadToS3(file, "productVideos");
+        if (!uploaded.url) {
+          uploaded.url = `https://${process.env.AWS_S3_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/${uploaded.key}`;
+        }
+        productVideos.push(uploaded);
       }
     }
 
     const product = new Product({
       name,
       slug,
-      category,
-      status,
-      description,
-      varieties: varietiesArray,
+      status: status || "active",
+      description: description || "",
+      key_features: keyFeaturesArray,
+      technical_details: techDetailsArray,
+      price: price || "",
+      product_type,
       images: productImages,
+      videos: productVideos,
     });
 
     await product.save();
@@ -97,7 +126,6 @@ const updateProduct = async (req, res) => {
   try {
     const productId = req.params.id;
 
-    // Check if product exists
     const existingProduct = await Product.findById(productId);
     if (!existingProduct) {
       return res.status(404).json({
@@ -108,53 +136,97 @@ const updateProduct = async (req, res) => {
 
     const {
       name,
-      slug,
-      category,
       status,
       description,
-      varieties,
-      replaceImages, // optional: true/false
+      key_features,
+      technical_details,
+      price,
+      product_type,
+      replaceImages,
+      replaceVideos,
     } = req.body;
 
-    // Parse varieties JSON
-    let varietiesArray = existingProduct.varieties; // default old
-    if (varieties) {
+    if (name) {
+      existingProduct.name = name;
+      existingProduct.slug = slugify(name, { lower: true, strict: true });
+    }
+    if (status) existingProduct.status = status;
+    if (description !== undefined) existingProduct.description = description;
+    if (price !== undefined) existingProduct.price = Number(price);
+    if (product_type) existingProduct.product_type = product_type;
+
+    if (key_features) {
       try {
-        varietiesArray = JSON.parse(varieties);
+        existingProduct.key_features = typeof key_features === "string" ? JSON.parse(key_features) : key_features;
       } catch (e) {
-        return res.status(400).json({
-          status: "error",
-          message: "Invalid varieties format",
-        });
+        existingProduct.key_features = [key_features];
+      }
+    }
+
+    if (technical_details) {
+      try {
+        existingProduct.technical_details = typeof technical_details === "string" ? JSON.parse(technical_details) : technical_details;
+      } catch (e) {
+        existingProduct.technical_details = [technical_details];
       }
     }
 
     // 🚀 Handle images
-    let finalImages = existingProduct.images || []; // default old images
-
-    if (req.files && req.files.length > 0) {
-      const newImages = [];
-
-      const uploaded = await uploadOnCloudinary(req.file.path, "products");
-
-      if (uploaded) {
-        newImages.push({
-          url: uploaded.secure_url,
-        });
+    let finalImages = existingProduct.images || [];
+    if (replaceImages === "true") {
+      for (const img of finalImages) {
+        if (img.key) await deleteFromS3(img.key);
       }
+      finalImages = [];
     }
 
-    finalImages =
-      replaceImages === "true" ? newImages : [...finalImages, ...newImages];
 
-    // Update product
-    existingProduct.name = name || existingProduct.name;
-    existingProduct.slug = slug || existingProduct.slug;
-    existingProduct.category = category || existingProduct.category;
-    existingProduct.status = status || existingProduct.status;
-    existingProduct.description = description || existingProduct.description;
-    existingProduct.varieties = varietiesArray;
+    // if (!req.files?.['images[]']?.length) {
+    //   return res.status(400).json({
+    //     error: 'File is empty or not received - check multer config'
+    //   });
+    // }
+
+    if (req.files && req.files["images[]"]) {
+      const newImages = [];
+      for (const file of req.files["images[]"]) {
+        const uploaded = await uploadToS3(file, "productImages");
+        if (!uploaded.url) {
+          uploaded.url = `https://${process.env.AWS_S3_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/${uploaded.key}`;
+        }
+        newImages.push(uploaded);
+      }
+      finalImages = [...finalImages, ...newImages];
+    }
     existingProduct.images = finalImages;
+
+    // 🚀 Handle videos
+    let finalVideos = existingProduct.videos || [];
+    if (replaceVideos === "true") {
+      for (const vid of finalVideos) {
+        if (vid.key) await deleteFromS3(vid.key);
+      }
+      finalVideos = [];
+    }
+
+    // if (!req.files?.['videos[]']?.length) {
+    //   return res.status(400).json({
+    //     error: 'File is empty or not received - check multer config'
+    //   });
+    // }
+
+    if (req.files && req.files["videos[]"]) {
+      const newVideos = [];
+      for (const file of req.files["videos[]"]) {
+        const uploaded = await uploadToS3(file, "productVideos");
+        if (!uploaded.url) {
+          uploaded.url = `https://${process.env.AWS_S3_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/${uploaded.key}`;
+        }
+        newVideos.push(uploaded);
+      }
+      finalVideos = [...finalVideos, ...newVideos];
+    }
+    existingProduct.videos = finalVideos;
 
     await existingProduct.save();
 
@@ -176,22 +248,12 @@ const updateProduct = async (req, res) => {
 const getAllProducts = async (req, res) => {
   try {
     let products = await Product.find()
-      .populate({
-        path: "category",
-        select: "category slug",
-        options: { lean: true },
-      })
       .sort({ createdAt: -1 })
       .lean();
 
-    // ✅ Add 'id' to each product and to each variety
     products = products.map((p) => ({
       ...p,
       id: p._id.toString(),
-      varieties: p.varieties.map((v) => ({
-        ...v,
-        id: v._id.toString(),
-      })),
     }));
 
     res.status(200).json({
@@ -208,47 +270,6 @@ const getAllProducts = async (req, res) => {
   }
 };
 
-// get products by category
-const getProductsByCategory = async (req, res) => {
-  try {
-    const { category } = req.params; // category ID
-
-    if (!category) {
-      return res.status(400).json({
-        status: "error",
-        message: "Category ID is required",
-      });
-    }
-
-    let products = await Product.find({ category })
-      .populate({
-        path: "category",
-        select: "category slug",
-        options: { lean: true },
-      })
-      .sort({ createdAt: -1 })
-      .lean();
-
-    // ✅ Add 'id' field
-    products = products.map((p) => ({
-      ...p,
-      id: p._id.toString(),
-    }));
-
-    res.status(200).json({
-      status: "success",
-      count: products.length,
-      data: products,
-    });
-  } catch (error) {
-    console.error("Get Products by Category Error:", error.message);
-    res.status(500).json({
-      status: "error",
-      message: "Server error while fetching products by category",
-    });
-  }
-};
-
 // get product by id
 const getProductById = async (req, res) => {
   try {
@@ -261,13 +282,7 @@ const getProductById = async (req, res) => {
       });
     }
 
-    const product = await Product.findOne({ _id: id })
-      .populate({
-        path: "category",
-        select: "category slug",
-        options: { lean: true },
-      })
-      .lean();
+    const product = await Product.findOne({ _id: id }).lean();
 
     if (!product) {
       return res.status(404).json({
@@ -309,6 +324,20 @@ const deleteProductById = async (req, res) => {
       });
     }
 
+    // delete images from s3
+    if (product.images && product.images.length > 0) {
+      for (const img of product.images) {
+        if (img.key) await deleteFromS3(img.key);
+      }
+    }
+
+    // delete videos from s3
+    if (product.videos && product.videos.length > 0) {
+      for (const vid of product.videos) {
+        if (vid.key) await deleteFromS3(vid.key);
+      }
+    }
+
     await Product.deleteOne({ _id: id });
 
     res.status(200).json({
@@ -329,7 +358,6 @@ export {
   addProduct,
   updateProduct,
   getAllProducts,
-  getProductsByCategory,
   getProductById,
   deleteProductById,
 };

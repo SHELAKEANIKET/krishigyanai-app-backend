@@ -1,5 +1,6 @@
 import { CropDoctor } from "../models/cropDoctor.model.js";
-import { uploadOnCloudinary } from "../utils/cloudinary.js";
+import { uploadToS3 } from "../utils/s3Upload.js";
+import { deleteFromS3 } from "../utils/s3Delete.js";
 
 // save report
 const saveReport = async (req, res) => {
@@ -15,16 +16,39 @@ const saveReport = async (req, res) => {
 
     let imagePath = null;
 
-    // 🚀 Upload to Cloudinary
-    if (req.file) {
-      const uploadResult = await uploadOnCloudinary(
-        req.file.path,
-        "diagnosisReports"
-      );
+    // 🚀 Upload to S3
+    if (req.body.image && req.body.image.startsWith("data:")) {
+      try {
+        const base64Data = req.body.image.split(",")[1];
+        const mimeType = req.body.image.split(";")[0].split(":")[1];
+        const extension = mimeType.split("/")[1];
 
-      if (uploadResult) {
-        imagePath = uploadResult.secure_url;
+        const buffer = Buffer.from(base64Data, "base64");
+        const fileName = `cropdoctor_${Date.now()}.${extension}`;
+
+        const mockFile = {
+          buffer,
+          originalname: fileName,
+          mimetype: mimeType,
+          size: buffer.length,
+          fieldname: "diagnosisImage",
+        };
+
+        const uploaded = await uploadToS3(mockFile, userId);
+        if (!uploaded.url) {
+          uploaded.url = `https://${process.env.AWS_S3_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/${uploaded.key}`;
+        }
+        imagePath = uploaded;
+      } catch (error) {
+        console.error("Base64 crop doctor image error:", error);
+        return res.status(400).json({ status: "error", message: "Invalid image format" });
       }
+    } else if (req.file) {
+      const uploaded = await uploadToS3(req.file, userId);
+      if (!uploaded.url) {
+        uploaded.url = `https://${process.env.AWS_S3_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/${uploaded.key}`;
+      }
+      imagePath = uploaded;
     }
 
     const newReport = await CropDoctor.create({
@@ -101,7 +125,7 @@ const deleteReport = async (req, res) => {
         .json({ status: "error", message: "Report ID is required" });
     }
 
-    const report = await CropDoctor.findByIdAndDelete(reportId);
+    const report = await CropDoctor.findById(reportId);
 
     if (!report) {
       return res.status(404).json({
@@ -109,6 +133,12 @@ const deleteReport = async (req, res) => {
         message: "Report not found",
       });
     }
+
+    if (report.image?.key) {
+      await deleteFromS3(report.image.key);
+    }
+
+    await CropDoctor.findByIdAndDelete(reportId);
     res.json({
       status: "success",
       message: "Report deleted successfully",

@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { s3FileSchema } from "./s3_file_schema.model.js";
 
 const cropDoctorSchema = new mongoose.Schema(
   {
@@ -8,7 +9,7 @@ const cropDoctorSchema = new mongoose.Schema(
       required: true,
     },
     image: {
-      type: String,
+      type: s3FileSchema,
       default: null,
     },
     diagnosis: {

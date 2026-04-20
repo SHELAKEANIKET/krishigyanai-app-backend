@@ -148,8 +148,7 @@ const removeFromCart = async (req, res) => {
 const getCartByUser = async (req, res) => {
   try {
     const { userId } = req.params;
-    console.log("userId param:", userId);
-
+    
     if (!userId || userId.trim() === "") {
       return res
         .status(400)

@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { s3FileSchema } from "./s3_file_schema.model.js";
 
 // user
 // const userSchema = new mongoose.Schema(
@@ -112,8 +113,8 @@ const userSchema = new mongoose.Schema(
       trim: true,
     },
 
-    profile_image: {
-      type: String,
+    profileImage: {
+      type: s3FileSchema,
       default: null,
     },
   },

@@ -1,26 +1,15 @@
-import crypto from "crypto"
+import { StandardCheckoutClient, Env } from 'pg-sdk-node';
 
-const base64 = (obj) => Buffer.from(JSON.stringify(obj)).toString("base64");
 
-// Compute X-VERIFY header format:
-// SHA256(base64(payload) + path + salt) + "###" + saltIndex
-function computeXVerify(payloadBase64, path, salt, saltIndex = "1") {
-  const toHash = payloadBase64 + path + salt;
-  const hash = crypto.createHash("sha256").update(toHash).digest("hex");
-  return `${hash}###${saltIndex}`;
-}
+const clientId = process.env.PHONEPE_CLIENT_ID;
+const clientSecret = process.env.PHONEPE_CLIENT_SECRET;
+const clientVersion = 1; 
 
-// To verify a callback, PhonePe sends payload (body) and X-VERIFY header; compute same and compare.
-function verifyCallbackSignature(
-  body,
-  path,
-  salt,
-  saltIndex = "1",
-  receivedXVerify
-) {
-  const payloadBase64 = Buffer.from(JSON.stringify(body)).toString("base64");
-  const expected = computeXVerify(payloadBase64, path, salt, saltIndex);
-  return expected === receivedXVerify;
-}
+const phonePeClient = StandardCheckoutClient.getInstance(
+  clientId,
+  clientSecret,
+  clientVersion,
+  Env.PRODUCTION // Switch to Env.SANDBOX for testing
+);
 
-export { base64, computeXVerify, verifyCallbackSignature };
+export default phonePeClient;

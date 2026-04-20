@@ -1,6 +1,7 @@
 import { CropMaster } from "../models/crop.model.js";
 import { Farm } from "../models/farm.model.js";
-import { uploadOnCloudinary } from "../utils/cloudinary.js";
+import { uploadToS3 } from "../utils/s3Upload.js";
+import { deleteFromS3 } from "../utils/s3Delete.js";
 import { UserCrop } from "../models/crop.model.js";
 import axios from "axios";
 
@@ -43,13 +44,14 @@ const adminaddCrop = async (req, res) => {
       });
     }
 
-    // 🚀 upload image to cloudinary
+    // 🚀 upload image to S3
     let imagePath = null;
     if (req.file) {
-      const uploadResult = await uploadOnCloudinary(req.file.path, "crops");
-      if (uploadResult) {
-        imagePath = uploadResult.secure_url;
+      const uploaded = await uploadToS3(req.file, "admin");
+      if (!uploaded.url) {
+        uploaded.url = `https://${process.env.AWS_S3_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/${uploaded.key}`;
       }
+      imagePath = uploaded;
     }
 
     // ===== Create new crop entry =====
@@ -133,18 +135,18 @@ const updateCropById = async (req, res) => {
 
     let imagePath = crop.image; // keep old if no new file
 
-    // 🚀 upload image to cloudinary
+    // 🚀 upload image to S3
     if (req.file) {
-      const uploadResult = await uploadOnCloudinary(req.file.path, "crops");
-
-      if (!uploadResult) {
-        return res.status(500).json({
-          status: "error",
-          message: "Image upload failed",
-        });
+      const uploaded = await uploadToS3(req.file, "admin");
+      if (!uploaded.url) {
+        uploaded.url = `https://${process.env.AWS_S3_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/${uploaded.key}`;
       }
 
-      imagePath = uploadResult.secure_url;
+      if (crop.image?.key) {
+        await deleteFromS3(crop.image.key);
+      }
+
+      imagePath = uploaded;
     }
 
     // 📝 Update crop fields
@@ -182,6 +184,10 @@ const deleteCropById = async (req, res) => {
         status: "error",
         message: "Crop not found",
       });
+    }
+
+    if (crop.image?.key) {
+      await deleteFromS3(crop.image.key);
     }
 
     await CropMaster.findByIdAndDelete(id);

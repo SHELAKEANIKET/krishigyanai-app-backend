@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { s3FileSchema } from "./s3_file_schema.model.js";
 
 const PostSchema = new mongoose.Schema(
   {
@@ -8,7 +9,7 @@ const PostSchema = new mongoose.Schema(
       required: true,
     },
     caption: { type: String },
-    post_image: { type: String },
+    postImage: { type: s3FileSchema, default: null },
     path: { type: String }, // optional extra path info
     likes: [{ type: mongoose.Schema.Types.ObjectId, ref: "Like" }],
     dislikes: [{ type: mongoose.Schema.Types.ObjectId, ref: "Dislike" }],
