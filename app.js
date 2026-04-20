@@ -25,6 +25,7 @@ import paymentRoutes from "./routes/payment.route.js";
 import cropDoctorRoutes from "./routes/cropDoctor.route.js";
 import otherRoutes from "./routes/other.route.js";
 import otpRoutes from "./routes/otp.route.js";
+import mandiPrices from "./routes/mandiPrice.route.js";
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -75,6 +76,7 @@ app.use("/api/payments", paymentRoutes);
 app.use("/api/crop-doctor", cropDoctorRoutes);
 app.use("/api", agriRoutes);
 app.use("/api/otp", otpRoutes);
+app.use("/api/mandi", mandiPrices);
 
 // Serve uploads
 const __filename = fileURLToPath(import.meta.url);
