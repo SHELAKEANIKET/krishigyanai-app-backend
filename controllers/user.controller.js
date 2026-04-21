@@ -592,6 +592,7 @@ const updateProfile = async (req, res) => {
     if (req.body.phone) updateData.phone = req.body.phone;
     if (req.body.gender) updateData.gender = req.body.gender;
     if (req.body.age) updateData.age = req.body.age;
+    if (req.body.email) updateData.email = req.body.email;
 
     // 📍 Address fields
     if (req.body.country) updateData.country = req.body.country;
