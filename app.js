@@ -23,7 +23,7 @@ import userRoutes from "./routes/user.route.js";
 import agriRoutes from "./routes/agri.route.js";
 // import paymentRoutes from "./routes/payment.route.js";
 import cropDoctorRoutes from "./routes/cropDoctor.route.js";
-import otherRoutes from "./routes/other.route.js";
+import otherRoutes from "./routes/other.route.js";  
 import otpRoutes from "./routes/otp.route.js";
 import mandiPrices from "./routes/mandiPrice.route.js";
 import khataRoutes from "./routes/khata.route.js";

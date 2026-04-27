@@ -57,18 +57,15 @@ const addProduct = async (req, res) => {
     //  Upload images to S3
     let productImages = [];
 
-    // if (!req.files?.['images[]']?.length) {
+    // if (!req.files?.['productImages']?.length) {
     //   return res.status(400).json({
     //     error: 'File is empty or not received - check multer config'
     //   });
     // }
 
-    if (req.files && req.files["images[]"]) {
-      for (const file of req.files["images[]"]) {
-        const uploaded = await uploadToS3(file, "productImages");
-        if (!uploaded.url) {
-          uploaded.url = `https://${process.env.AWS_S3_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/${uploaded.key}`;
-        }
+    if (req.files && req.files["productImages"]) {
+      for (const file of req.files["productImages"]) {
+        const uploaded = await uploadToS3(file, req.user.id);
         productImages.push(uploaded);
       }
     }
@@ -76,18 +73,15 @@ const addProduct = async (req, res) => {
     // Upload videos to S3
     let productVideos = [];
 
-    // if (!req.files?.['videos[]']?.length) {
+    // if (!req.files?.['productVideos']?.length) {
     //   return res.status(400).json({
     //     error: 'File is empty or not received - check multer config'
     //   });
     // }
 
-    if (req.files && req.files["videos[]"]) {
-      for (const file of req.files["videos[]"]) {
-        const uploaded = await uploadToS3(file, "productVideos");
-        if (!uploaded.url) {
-          uploaded.url = `https://${process.env.AWS_S3_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/${uploaded.key}`;
-        }
+    if (req.files && req.files["productVideos"]) {
+      for (const file of req.files["productVideos"]) {
+        const uploaded = await uploadToS3(file, req.user.id);
         productVideos.push(uploaded);
       }
     }
@@ -175,25 +169,22 @@ const updateProduct = async (req, res) => {
     let finalImages = existingProduct.images || [];
     if (replaceImages === "true") {
       for (const img of finalImages) {
-        if (img.key) await deleteFromS3(img.key);
+        await deleteFromS3(img);
       }
       finalImages = [];
     }
 
 
-    // if (!req.files?.['images[]']?.length) {
+    // if (!req.files?.['productImages']?.length) {
     //   return res.status(400).json({
     //     error: 'File is empty or not received - check multer config'
     //   });
     // }
 
-    if (req.files && req.files["images[]"]) {
+    if (req.files && req.files["productImages"]) {
       const newImages = [];
-      for (const file of req.files["images[]"]) {
-        const uploaded = await uploadToS3(file, "productImages");
-        if (!uploaded.url) {
-          uploaded.url = `https://${process.env.AWS_S3_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/${uploaded.key}`;
-        }
+      for (const file of req.files["productImages"]) {
+        const uploaded = await uploadToS3(file, req.user.id);
         newImages.push(uploaded);
       }
       finalImages = [...finalImages, ...newImages];
@@ -204,24 +195,21 @@ const updateProduct = async (req, res) => {
     let finalVideos = existingProduct.videos || [];
     if (replaceVideos === "true") {
       for (const vid of finalVideos) {
-        if (vid.key) await deleteFromS3(vid.key);
+        await deleteFromS3(vid);
       }
       finalVideos = [];
     }
 
-    // if (!req.files?.['videos[]']?.length) {
+    // if (!req.files?.['productVideos']?.length) {
     //   return res.status(400).json({
     //     error: 'File is empty or not received - check multer config'
     //   });
     // }
 
-    if (req.files && req.files["videos[]"]) {
+    if (req.files && req.files["productVideos"]) {
       const newVideos = [];
-      for (const file of req.files["videos[]"]) {
-        const uploaded = await uploadToS3(file, "productVideos");
-        if (!uploaded.url) {
-          uploaded.url = `https://${process.env.AWS_S3_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/${uploaded.key}`;
-        }
+      for (const file of req.files["productVideos"]) {
+        const uploaded = await uploadToS3(file, req.user.id);
         newVideos.push(uploaded);
       }
       finalVideos = [...finalVideos, ...newVideos];
@@ -327,14 +315,14 @@ const deleteProductById = async (req, res) => {
     // delete images from s3
     if (product.images && product.images.length > 0) {
       for (const img of product.images) {
-        if (img.key) await deleteFromS3(img.key);
+        await deleteFromS3(img);
       }
     }
 
     // delete videos from s3
     if (product.videos && product.videos.length > 0) {
       for (const vid of product.videos) {
-        if (vid.key) await deleteFromS3(vid.key);
+        await deleteFromS3(vid);
       }
     }
 
@@ -353,6 +341,70 @@ const deleteProductById = async (req, res) => {
   }
 };
 
+// reupload media (replace all images/videos)
+const reuploadMedia = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const product = await Product.findById(id);
+    if (!product) {
+      return res.status(404).json({
+        status: "error",
+        message: "Product not found",
+      });
+    }
+
+    // 1. Delete old images from S3
+    if (product.images && product.images.length > 0) {
+      for (const img of product.images) {
+        await deleteFromS3(img);
+      }
+    }
+
+    // 2. Delete old videos from S3
+    if (product.videos && product.videos.length > 0) {
+      for (const vid of product.videos) {
+        await deleteFromS3(vid);
+      }
+    }
+
+    // 3. Upload new images
+    let productImages = [];
+    if (req.files && req.files["productImages"]) {
+      for (const file of req.files["productImages"]) {
+        const uploaded = await uploadToS3(file, req.user.id);
+        productImages.push(uploaded);
+      }
+    }
+
+    // 4. Upload new videos
+    let productVideos = [];
+    if (req.files && req.files["productVideos"]) {
+      for (const file of req.files["productVideos"]) {
+        const uploaded = await uploadToS3(file, req.user.id);
+        productVideos.push(uploaded);
+      }
+    }
+
+    // 5. Update product
+    product.images = productImages;
+    product.videos = productVideos;
+    await product.save();
+
+    res.status(200).json({
+      status: "success",
+      message: "Product media re-uploaded successfully with new path",
+      data: product,
+    });
+  } catch (error) {
+    console.error("Reupload Media Error:", error.message);
+    res.status(500).json({
+      status: "error",
+      message: "Server error while re-uploading media",
+    });
+  }
+};
+
 export {
   getProducts,
   addProduct,
@@ -360,4 +412,5 @@ export {
   getAllProducts,
   getProductById,
   deleteProductById,
+  reuploadMedia,
 };

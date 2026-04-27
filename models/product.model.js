@@ -10,7 +10,7 @@ const productSchema = new mongoose.Schema(
     description: { type: String, default: "" },
     key_features: [{ type: String }],
     technical_details: [{ type: String }],
-    price: { type: String, required: true },
+    price: { type: String },
     product_type: { type: String, enum: ["Hardware", "Software"], required: true },
     images: [s3FileSchema],
     videos: [s3FileSchema],
