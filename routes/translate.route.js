@@ -3,6 +3,6 @@ import { getTranslation } from "../controllers/translation.controller.js";
 
 const router = express.Router();
 
-router.post("/translate", getTranslation); // prev req -> get 
+router.post("/translate-text", getTranslation);
 
 export default router;

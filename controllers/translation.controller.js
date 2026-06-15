@@ -1,67 +1,68 @@
 import { Translation } from "../models/translate.model.js";
+import axios from "axios";
+
+const SARVAM_URL = "https://api.sarvam.ai/translate";
+const SARVAM_API_KEY = process.env.SARVAM_API_KEY;
 
 const getTranslation = async (req, res) => {
   try {
-    const { text, lang } = req.query;
+    const { text, targetLang } = req.body;
 
-    // console.log("req.query", req.query);
-
-    if (!text || !lang) {
-      return res.status(400).json({
-        status: "error",
-        message: "Both 'text' and 'lang' query parameters are required",
-      });
+    if (!text || !targetLang) {
+      return res
+        .status(400)
+        .json({ error: "Text and targetLang are required" });
     }
 
-    // Step 1️⃣ - Find existing translation in DB
-    let existing = await Translation.findOne({ text });
-
-    // Step 2️⃣ - If translation exists for the requested language → return from DB
-    if (existing && existing.translations && existing.translations[lang]) {
-      return res.status(200).json({
-        status: "success",
-        source: "db",
-        translation: existing.translations[lang],
-      });
+    const cleanText = text.trim();
+    if (targetLang === "en-IN" || targetLang === "en") {
+      return res.json({ translatedText: cleanText });
     }
 
-    // Step 3️⃣ - If not found → use Google Translate API
-    const apiUrl = `https://translation.googleapis.com/language/translate/v2?key=${GOOGLE_API_KEY}`;
-    const response = await axios.post(apiUrl, {
-      q: text,
-      target: lang,
-      source: "en",
+    const existingTranslation = await Translation.findOne({
+      originalText: cleanText,
+      targetLanguage: targetLang,
     });
 
-    const translatedText = response.data.data.translations[0].translatedText;
-
-    // Step 4️⃣ - Store/Update in MongoDB
-    if (existing) {
-      existing.translations[lang] = translatedText;
-      existing.autoTranslated = true;
-      existing.lastUpdated = new Date();
-      await existing.save();
-    } else {
-      existing = await Translation.create({
-        text,
-        translations: { en: text, [lang]: translatedText },
-        autoTranslated: true,
-      });
+    if (existingTranslation) {
+      return res.json({ translatedText: existingTranslation.translatedText });
     }
 
-    // Step 5️⃣ - Return translation to frontend
-    return res.status(200).json({
-      status: "success",
-      source: "google",
-      translation: translatedText,
-    });
-  } catch (err) {
-    console.error("Get Translation Error:", err.message);
-    return res.status(500).json({
-      status: "error",
-      message: "Server error while fetching translation",
-      error: err.message,
-    });
+    const response = await axios.post(
+      SARVAM_URL,
+      {
+        input: cleanText,
+        source_language_code: "en-IN",
+        target_language_code: targetLang,
+        speaker_gender: "Female",
+        mode: "formal",
+        model: "sarvam-translate:v1",
+        enable_preprocessing: false,
+      },
+      {
+        headers: {
+          "Content-Type": "application/json",
+          "api-subscription-key": SARVAM_API_KEY,
+        },
+        timeout: 8000,
+      },
+    );
+    const translatedResult =
+      response.data?.translated_text?.trim() || cleanText;
+
+    try {
+      await Translation.create({
+        originalText: cleanText,
+        targetLanguage: targetLang,
+        translatedText: translatedResult,
+      });
+    } catch (error) {
+      console.warn("DB save conflict or issue:", error.message);
+    }
+    return res.json({ translatedText: translatedResult });
+  } catch (error) {
+    console.error("Translation failed:", error.message);
+    return res.json({ translatedText: req.body.text });
   }
 };
 

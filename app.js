@@ -71,7 +71,7 @@ app.use("/api/post", postRoutes);
 app.use("/api/product", productRoutes);
 app.use("/api/schedule", scheduleRoutes);
 app.use("/api/scheme", schemeRoutes);
-app.use("/api", translateRoutes);
+app.use("/api/translate", translateRoutes);
 app.use("/api/user", userRoutes);
 // app.use("/api/payments", paymentRoutes);
 app.use("/api/crop-doctor", cropDoctorRoutes);
