@@ -2,7 +2,8 @@ import {
     fetchMandiPrices,
     detectLocation,
     getMyLocationPrices,
-    fetchAllPages
+    fetchAllPages,
+    getNearbyMandiPricesHelper
 } from "../utils/getMandiPrice.js";
 
 // Get mandi prices by filters
@@ -70,8 +71,32 @@ const getAllMandiPrices = async (req, res) => {
     }
 };
 
+// Get nearby mandi prices within radius (25-30 km) without entering commodity name
+const getNearbyMandiPrices = async (req, res) => {
+    try {
+        const { latitude, longitude, radius } = req.query;
+        const { state, district } = req.user || {};
+
+        const result = await getNearbyMandiPricesHelper({
+            latitude,
+            longitude,
+            radius,
+            state,
+            district,
+        });
+
+        res.json(result);
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            error: error.message
+        });
+    }
+};
+
 export {
     getMandiPrices,
     getMyMandiPrices,
     getAllMandiPrices,
+    getNearbyMandiPrices
 }
