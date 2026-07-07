@@ -1,8 +1,7 @@
 import { Translation } from "../models/translate.model.js";
 import axios from "axios";
 
-const SARVAM_URL = "https://api.sarvam.ai/translate";
-const SARVAM_API_KEY = process.env.SARVAM_API_KEY;
+const GOOGLE_TRANSLATE_URL = "https://translation.googleapis.com/language/translate/v2";
 
 const normalizeInputs = (text) =>
   Array.isArray(text)
@@ -27,14 +26,14 @@ const buildTranslationMap = (translations) =>
     return map;
   }, {});
 
-const normalizeSarvamResponse = (translatedText, inputs) => {
+const normalizeGoogleResponse = (translatedText, inputs) => {
   if (Array.isArray(translatedText)) {
     return translatedText.map((item, index) => {
       if (typeof item === "string") {
         return item.trim() || inputs[index] || "";
       }
-      if (item && typeof item.text === "string") {
-        return item.text.trim() || inputs[index] || "";
+      if (item && typeof item.translatedText === "string") {
+        return item.translatedText.trim() || inputs[index] || "";
       }
       return inputs[index] || "";
     });
@@ -80,28 +79,33 @@ const getTranslation = async (req, res) => {
     let translatedTexts = texts.map((textItem) => translationMap[textItem] || null);
 
     if (missingUniqueTexts.length > 0) {
+      const apiKey = process.env.GOOGLE_TRANSLATE_API_KEY;
+      if (!apiKey) {
+        throw new Error("GOOGLE_TRANSLATE_API_KEY is not configured in environment variables.");
+      }
+
       const response = await axios.post(
-        SARVAM_URL,
+        `${GOOGLE_TRANSLATE_URL}?key=${apiKey}`,
         {
-          input: missingUniqueTexts,
-          source_language_code: "en-IN",
-          target_language_code: targetLang,
-          speaker_gender: "Female",
-          mode: "formal",
-          model: "sarvam-translate:v1",
-          enable_preprocessing: false,
+          q: missingUniqueTexts,
+          target: targetLang,
+          format: "text",
+          model: "nmt",
         },
         {
           headers: {
             "Content-Type": "application/json",
-            "api-subscription-key": SARVAM_API_KEY,
           },
-          timeout: 8000,
+          timeout: 10000,
         },
       );
 
-      const translatedResults = normalizeSarvamResponse(
-        response.data?.translated_text,
+      const googleTranslations = Array.isArray(response.data?.data?.translations)
+        ? response.data.data.translations.map((item) => item?.translatedText)
+        : [];
+
+      const translatedResults = normalizeGoogleResponse(
+        googleTranslations,
         missingUniqueTexts,
       );
 
