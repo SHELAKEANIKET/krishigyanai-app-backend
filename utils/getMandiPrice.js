@@ -168,12 +168,9 @@ async function detectLocation(lat, lon) {
 
         const data = await res.json();
         const addr = data.address || {};
-
-        const district = cleanDistrict(
-            addr.county || addr.state_district || addr.district || ""
-        );
         const state = addr.state || "";
 
+        const district = cleanDistrict(addr.district || addr.state_district || addr.county || "");
         return { success: true, state, district, lat, lon, error: null };
 
     } catch (err) {
